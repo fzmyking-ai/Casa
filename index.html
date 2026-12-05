@@ -1,0 +1,1268 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Hub da Casa</title>
+    <script>
+        const documentRoot = document.documentElement;
+        documentRoot.dataset.theme = localStorage.getItem('casa-theme') === 'dark' ? 'dark' : 'light';
+        const savedPageTransition = localStorage.getItem('casa-page-transition');
+        if (savedPageTransition) {
+            const [direction, timestamp] = savedPageTransition.split(':');
+            if ((direction === 'left' || direction === 'right') && Date.now() - Number(timestamp) < 3000) {
+                documentRoot.dataset.pageEnter = direction;
+            }
+            localStorage.removeItem('casa-page-transition');
+        }
+    </script>
+    
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        :root {
+            --bg-color: #121212;
+            --surface-color: #1e1e1e;
+            --primary-color: #bb86fc;
+            --primary-variant: #3700b3;
+            --secondary-color: #03dac6;
+            --error-color: #cf6679;
+            --text-color: #e1e1e1;
+            --text-muted: #888888;
+            --gold: #ffd700;
+            --alert-color: #ff5722; /* Cor do pulso de notificação */
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            height: 100vh;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        header {
+            background-color: var(--surface-color);
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            z-index: 10;
+            width: 100%;
+        }
+
+        header h1 {
+            font-size: 1.2rem;
+            color: var(--primary-color);
+            text-align: center;
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .house-subtitle {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .header-btn {
+            background: none;
+            border: none;
+            color: var(--text-color);
+            font-size: 1.2rem;
+            cursor: pointer;
+            padding: 5px;
+            transition: color 0.2s;
+        }
+
+        .header-btn:hover { color: var(--primary-color); }
+
+        #main-app { 
+            display: none; 
+            flex-direction: column;
+            flex-grow: 1;
+            width: 100%;
+            overflow-y: auto;
+        }
+
+        .container {
+            padding: 20px;
+            max-width: 500px;
+            width: 100%;
+            margin: auto; 
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 18px;
+        }
+
+        .hub-card {
+            background-color: var(--surface-color);
+            border-radius: 20px;
+            padding: 30px 15px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            text-decoration: none;
+            color: var(--text-color);
+            box-shadow: 0 6px 12px rgba(0,0,0,0.25);
+            transition: transform 0.2s, box-shadow 0.2s, background-color 0.2s;
+            cursor: pointer;
+            border: 1px solid rgba(255, 255, 255, 0.03);
+            animation: fadeIn 0.4s ease-out forwards;
+            aspect-ratio: 1 / 1; 
+            position: relative; /* Necessário para posicionar a bolinha de notificação */
+        }
+
+        .hub-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 8px 16px rgba(0,0,0,0.4);
+            background-color: #232323;
+        }
+
+        /* ----- ESTILO DA NOTIFICAÇÃO PULSANTE ----- */
+        .badge-pulse {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            width: 14px;
+            height: 14px;
+            background-color: var(--alert-color);
+            border-radius: 50%;
+            box-shadow: 0 0 8px var(--alert-color);
+            animation: pulseAlert 1.5s infinite;
+            display: none; /* Escondido por padrão */
+        }
+
+        @keyframes pulseAlert {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 87, 34, 0.7); }
+            70% { transform: scale(1.2); box-shadow: 0 0 0 8px rgba(255, 87, 34, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 87, 34, 0); }
+        }
+        /* ------------------------------------------ */
+
+        .hub-card i {
+            font-size: 2.8rem;
+            margin-bottom: 12px;
+        }
+        
+        .hub-card.compras i { color: #bb86fc; } 
+        .hub-card.tarefas i { color: #03dac6; } 
+        .hub-card.financas i { color: #cf6679; } 
+        .hub-card.membros i { color: #ffb86c; } 
+        .hub-card.pets { grid-column: 1 / -1; aspect-ratio: auto; min-height: 138px; }
+        .hub-card.pets i { color: #d85b88; }
+
+        .hub-card span {
+            font-size: 1rem;
+            font-weight: 600;
+            line-height: 1.2;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .swal2-popup {
+            background: var(--surface-color) !important;
+            color: var(--text-color) !important;
+            border-radius: 15px !important;
+        }
+        .swal2-input, .swal2-textarea {
+            color: var(--text-color) !important;
+            background: var(--bg-color) !important;
+            border: 1px solid #333 !important;
+        }
+        .swal2-input::placeholder, .swal2-textarea::placeholder { color: var(--text-muted); }
+        
+        .member-list { text-align: left; margin-top: 15px; background: var(--bg-color); padding: 10px; border-radius: 8px; max-height: 250px; overflow-y: auto; }
+        .member-item { display: flex; justify-content: space-between; padding: 8px 5px; border-bottom: 1px solid #333; align-items: center; transition: background 0.2s; }
+        .member-item:hover { background-color: rgba(255, 255, 255, 0.02); }
+        .house-qr-card { margin: 14px auto; padding: 14px; border: 1px solid rgba(167,139,250,.28); border-radius: 14px; background: var(--bg-color); }
+        .house-qr-card p { margin: 0 0 10px; color: var(--text-muted); font-size: .9rem; }
+        .house-qr-code { display: flex; justify-content: center; width: max-content; max-width: 100%; margin: 0 auto; padding: 10px; border-radius: 10px; background: #fff; }
+        .house-qr-code canvas, .house-qr-code img { display: block; max-width: 100%; height: auto; }
+        .house-qr-status { display: block; margin-top: 9px; color: var(--text-muted); font-size: .8rem; }
+        .house-qr-scan-button { width: 100%; margin-top: 10px; padding: 10px; border: 0; border-radius: 9px; background: var(--secondary-color); color: #071b1a; font-weight: 700; cursor: pointer; }
+        #house-qr-reader { width: 100%; margin-top: 12px; overflow: hidden; border-radius: 10px; }
+        
+        .profile-img { width: 100px; height: 100px; border-radius: 50%; object-fit: cover; border: 3px solid var(--primary-color); margin: 0 auto 10px auto; background: #333; display: flex; align-items: center; justify-content: center; font-size: 2.5rem; color: #666; }
+        .profile-bio { font-style: italic; color: var(--text-muted); font-size: 0.9rem; margin-bottom: 15px; word-break: break-word; }
+        .tags-container { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 10px; }
+        .user-tag { background: rgba(187, 134, 252, 0.15); color: var(--primary-color); padding: 5px 10px; border-radius: 20px; font-size: 0.8rem; border: 1px solid var(--primary-color); display: flex; align-items: center; gap: 5px; }
+        .user-tag.gold { border-color: var(--gold); color: var(--gold); background: rgba(255, 215, 0, 0.1); }
+
+        :root {
+            color-scheme: dark;
+            --bg-color: #0b1020;
+            --surface-color: #151d31;
+            --primary-color: #a78bfa;
+            --primary-variant: #6d4fd3;
+            --secondary-color: #5eead4;
+            --error-color: #fb7185;
+            --text-color: #f1f5f9;
+            --text-muted: #9aa8bd;
+            --gold: #fbbf24;
+            --alert-color: #fb7185;
+        }
+        html { scroll-behavior: smooth; }
+        body {
+            background:
+                radial-gradient(900px 560px at 10% -10%, rgba(139,92,246,.16), transparent 62%),
+                radial-gradient(700px 500px at 100% 100%, rgba(45,212,191,.08), transparent 65%),
+                var(--bg-color);
+        }
+        header {
+            background: rgba(13,19,34,.86);
+            border-bottom: 1px solid rgba(148,163,184,.14);
+            box-shadow: 0 12px 36px rgba(0,0,0,.24);
+            backdrop-filter: blur(18px);
+        }
+        header h1 { color: #c4b5fd; }
+        .house-subtitle { letter-spacing: .035em; }
+        .header-btn {
+            width: 42px;
+            height: 42px;
+            border: 1px solid rgba(148,163,184,.12);
+            border-radius: 14px;
+            background: rgba(255,255,255,.035);
+        }
+        .header-btn:hover { background: rgba(167,139,250,.12); }
+        .container { max-width: 650px; gap: 20px; padding: 24px; }
+        .hub-card {
+            --card-accent: #a78bfa;
+            overflow: hidden;
+            background: linear-gradient(145deg, rgba(27,36,58,.96), rgba(17,24,41,.96));
+            border: 1px solid rgba(148,163,184,.16);
+            border-radius: 26px;
+            box-shadow: 0 14px 34px rgba(0,0,0,.28), inset 0 1px rgba(255,255,255,.035);
+        }
+        .hub-card::before {
+            content: "";
+            position: absolute;
+            width: 190px;
+            height: 190px;
+            right: -85px;
+            bottom: -95px;
+            border-radius: 50%;
+            background: radial-gradient(circle, color-mix(in srgb, var(--card-accent) 24%, transparent), transparent 70%);
+            pointer-events: none;
+        }
+        .hub-card > * { position: relative; z-index: 1; }
+        .hub-card.compras { --card-accent: #a78bfa; }
+        .hub-card.tarefas { --card-accent: #5eead4; }
+        .hub-card.financas { --card-accent: #fb7185; }
+        .hub-card.membros { --card-accent: #fbbf24; }
+        .hub-card.compras i { color: #a78bfa; }
+        .hub-card.tarefas i { color: #5eead4; }
+        .hub-card.financas i { color: #fb7185; }
+        .hub-card.membros i { color: #fbbf24; }
+        .hub-card i { font-size: 2.5rem; filter: drop-shadow(0 5px 15px color-mix(in srgb, var(--card-accent) 35%, transparent)); }
+        .hub-card span { font-size: 1rem; letter-spacing: .01em; }
+        .hub-card:hover {
+            transform: translateY(-5px);
+            border-color: color-mix(in srgb, var(--card-accent) 44%, transparent);
+            background: linear-gradient(145deg, rgba(34,44,69,.98), rgba(19,27,46,.98));
+            box-shadow: 0 20px 42px rgba(0,0,0,.36), 0 0 26px color-mix(in srgb, var(--card-accent) 10%, transparent);
+        }
+        .badge-pulse { z-index: 2; }
+        .swal2-popup {
+            background: linear-gradient(150deg, #1a2440, #121a2d) !important;
+            border: 1px solid rgba(148,163,184,.2) !important;
+            box-shadow: 0 24px 70px rgba(0,0,0,.45) !important;
+        }
+        .swal2-input, .swal2-textarea {
+            border-color: rgba(148,163,184,.3) !important;
+            border-radius: 12px !important;
+        }
+        .member-list { background: rgba(8,13,25,.7); border: 1px solid rgba(148,163,184,.14); border-radius: 14px; }
+        .member-item { border-color: rgba(148,163,184,.12); }
+        .profile-img { background: linear-gradient(145deg,#222d48,#111827); }
+        .user-tag { border-color: rgba(167,139,250,.55); background: rgba(167,139,250,.12); }
+        button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+            outline: 2px solid var(--secondary-color);
+            outline-offset: 3px;
+        }
+        @media (max-width: 520px) {
+            .container { padding: 18px; gap: 14px; }
+            .hub-card { border-radius: 22px; padding: 24px 12px; }
+            header { padding: 12px 14px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: .01ms !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
+        }
+
+        :root {
+            color-scheme: light;
+            --bg-color: #f4f6fb;
+            --surface-color: #ffffff;
+            --primary-color: #6554a4;
+            --primary-variant: #51418f;
+            --secondary-color: #16877d;
+            --error-color: #c94f66;
+            --text-color: #20283a;
+            --text-muted: #68758a;
+            --gold: #a56b08;
+            --alert-color: #d94f68;
+        }
+        body {
+            background: radial-gradient(800px 440px at 10% -15%, #e8eaff, transparent 70%), #f4f6fb;
+        }
+        header {
+            background: rgba(255,255,255,.92);
+            border-bottom: 1px solid #e6e9f0;
+            box-shadow: 0 5px 18px rgba(32,40,58,.06);
+            backdrop-filter: blur(14px);
+        }
+        header h1 { color: var(--primary-color); }
+        .house-subtitle { color: #78849a; }
+        .header-btn { color: #48546a; background: #f5f6fa; border-color: #e7eaf1; }
+        .header-btn:hover { color: var(--primary-color); background: #eeecf8; }
+        .container { max-width: 500px; }
+        #main-app > header { position: sticky; top: 0; }
+        .hub-card {
+            color: #273149;
+            background: #fff;
+            border: 1px solid #e5e8f0;
+            box-shadow: 0 8px 22px rgba(32,40,58,.07);
+        }
+        .hub-card::before { opacity: .14; }
+        .hub-card > * { z-index: 1; }
+        .hub-card.compras i { color: #715cb7; }
+        .hub-card.tarefas i { color: #16877d; }
+        .hub-card.financas i { color: #c94f66; }
+        .hub-card.membros i { color: #c17a16; }
+        .hub-card.pets { --card-accent: #c14f78; }
+        .hub-card.pets i { color: #c14f78; }
+        .hub-card i { filter: none; }
+        .hub-card:hover {
+            background: #fff;
+            border-color: #d6d9e8;
+            box-shadow: 0 12px 26px rgba(32,40,58,.1);
+        }
+        .swal2-popup { background: #fff !important; color: var(--text-color) !important; border: 1px solid #e5e8f0 !important; box-shadow: 0 18px 48px rgba(32,40,58,.16) !important; }
+        .swal2-input, .swal2-textarea { color: var(--text-color) !important; background: #f8f9fc !important; border-color: #d8dce7 !important; }
+        .member-list { background: #f8f9fc; border-color: #e5e8f0; }
+        .member-item { border-color: #e8ebf2; }
+        .profile-img { background: #eef0f7; color: #7b8498; }
+        .user-tag { background: #f0eef9; border-color: #d8d1ee; }
+        button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline-color: var(--secondary-color); }
+        .header-actions { display: flex; gap: 6px; flex-shrink: 0; }
+        .theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border: 1px solid #e7eaf1; border-radius: 14px; background: #f5f6fa; color: #48546a; cursor: pointer; font-size: 1rem; }
+        .theme-toggle:hover { color: var(--primary-color); background: #eeecf8; }
+        #welcome-theme-toggle { position: fixed; top: 16px; right: 16px; z-index: 1070; box-shadow: 0 5px 16px rgba(32,40,58,.12); }
+        #welcome-theme-toggle[hidden] { display: none; }
+        html[data-theme="dark"] {
+            color-scheme: dark;
+            --bg-color: #0b1020;
+            --surface-color: #151d31;
+            --primary-color: #a78bfa;
+            --primary-variant: #6d4fd3;
+            --secondary-color: #5eead4;
+            --error-color: #fb7185;
+            --text-color: #f1f5f9;
+            --text-muted: #9aa8bd;
+            --gold: #fbbf24;
+            --alert-color: #fb7185;
+        }
+        html[data-theme="dark"] body { background: radial-gradient(900px 560px at 10% -10%, rgba(139,92,246,.16), transparent 62%), radial-gradient(700px 500px at 100% 100%, rgba(45,212,191,.08), transparent 65%), var(--bg-color); }
+        html[data-theme="dark"] header { background: rgba(13,19,34,.9); border-color: rgba(148,163,184,.14); box-shadow: 0 12px 36px rgba(0,0,0,.24); }
+        html[data-theme="dark"] header h1 { color: #c4b5fd; }
+        html[data-theme="dark"] .house-subtitle { color: #9aa8bd; }
+        html[data-theme="dark"] .header-btn, html[data-theme="dark"] .theme-toggle { color: #f1f5f9; background: rgba(255,255,255,.035); border-color: rgba(148,163,184,.18); }
+        html[data-theme="dark"] .header-btn:hover, html[data-theme="dark"] .theme-toggle:hover { color: #c4b5fd; background: rgba(167,139,250,.12); }
+        html[data-theme="dark"] .hub-card { color: #f1f5f9; background: linear-gradient(145deg,rgba(27,36,58,.96),rgba(17,24,41,.96)); border-color: rgba(148,163,184,.16); box-shadow: 0 14px 34px rgba(0,0,0,.28), inset 0 1px rgba(255,255,255,.035); }
+        html[data-theme="dark"] .hub-card:hover { background: linear-gradient(145deg,rgba(34,44,69,.98),rgba(19,27,46,.98)); border-color: rgba(167,139,250,.35); box-shadow: 0 20px 42px rgba(0,0,0,.36); }
+        html[data-theme="dark"] .hub-card.compras i { color: #a78bfa; }
+        html[data-theme="dark"] .hub-card.tarefas i { color: #5eead4; }
+        html[data-theme="dark"] .hub-card.financas i { color: #fb7185; }
+        html[data-theme="dark"] .hub-card.membros i { color: #fbbf24; }
+        html[data-theme="dark"] .hub-card.pets { --card-accent: #f9a8d4; }
+        html[data-theme="dark"] .hub-card.pets i { color: #f9a8d4; }
+        html[data-theme="dark"] .swal2-popup { background: linear-gradient(150deg,#1a2440,#121a2d) !important; color: #f1f5f9 !important; border-color: rgba(148,163,184,.2) !important; }
+        html[data-theme="dark"] .swal2-input, html[data-theme="dark"] .swal2-textarea { color: #f1f5f9 !important; background: rgba(8,13,25,.84) !important; border-color: rgba(148,163,184,.3) !important; }
+        html[data-theme="dark"] .member-list { background: rgba(8,13,25,.7); border: 1px solid rgba(148,163,184,.14); }
+        html[data-theme="dark"] .member-item { border-color: rgba(148,163,184,.12); }
+        html[data-theme="dark"] .profile-img { background: linear-gradient(145deg,#222d48,#111827); color: #9aa8bd; }
+        html[data-theme="dark"] .user-tag { background: rgba(167,139,250,.12); border-color: rgba(167,139,250,.55); }
+        @media (max-width: 520px) { .header-actions { gap: 4px; } .theme-toggle { width: 40px; height: 40px; } }
+        html { overflow-x: hidden; background: var(--bg-color); }
+        body { animation: casa-page-enter 220ms ease-out both; }
+        body.page-leaving-right { animation: casa-page-leave-right 260ms cubic-bezier(.55,.06,.68,.19) forwards; pointer-events: none; }
+        body.page-leaving-left { animation: casa-page-leave-left 260ms cubic-bezier(.55,.06,.68,.19) forwards; pointer-events: none; }
+        html[data-page-enter="right"] body { animation: casa-page-enter-right 260ms cubic-bezier(.22,.61,.36,1) both; }
+        html[data-page-enter="left"] body { animation: casa-page-enter-left 260ms cubic-bezier(.22,.61,.36,1) both; }
+        @keyframes casa-page-enter { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes casa-page-enter-right { from { opacity: .9; transform: translateX(100vw); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes casa-page-enter-left { from { opacity: .9; transform: translateX(-100vw); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes casa-page-leave-right { to { opacity: .9; transform: translateX(100vw); } }
+        @keyframes casa-page-leave-left { to { opacity: .9; transform: translateX(-100vw); } }
+        @media (prefers-reduced-motion: reduce) { body, body.page-leaving-right, body.page-leaving-left { animation: none !important; } }
+        .swal2-container.swal2-backdrop-show { background: rgba(22,31,51,.42) !important; backdrop-filter: blur(7px); }
+        .swal2-popup {
+            width: min(30rem, calc(100vw - 28px)) !important;
+            padding: 1.7rem !important;
+            border: 1px solid rgba(101,84,164,.16) !important;
+            border-radius: 24px !important;
+            background: linear-gradient(90deg,var(--primary-color),var(--secondary-color)) top/100% 3px no-repeat, linear-gradient(155deg,#fff,#f8f9fd) !important;
+            color: var(--text-color) !important;
+            box-shadow: 0 28px 80px rgba(32,40,58,.22) !important;
+        }
+        .swal2-title { margin: 0 0 .45rem !important; padding: 0 !important; color: var(--text-color) !important; font-size: clamp(1.35rem,4vw,1.7rem) !important; font-weight: 750 !important; letter-spacing: -.03em !important; }
+        .swal2-html-container { margin: .55rem 0 0 !important; color: var(--text-muted) !important; font-size: .96rem !important; line-height: 1.55 !important; }
+        .swal2-input, .swal2-textarea, .swal2-select {
+            width: 100% !important;
+            max-width: 100% !important;
+            margin: .75rem 0 0 !important;
+            border: 1px solid #dfe3ec !important;
+            border-radius: 13px !important;
+            background: #f7f8fc !important;
+            color: var(--text-color) !important;
+            box-shadow: none !important;
+            font-size: .97rem !important;
+        }
+        .swal2-input { height: 48px !important; padding: 0 14px !important; }
+        .swal2-textarea { min-height: 104px !important; padding: 12px 14px !important; }
+        .swal2-input::placeholder, .swal2-textarea::placeholder { color: #8993a5 !important; }
+        .swal2-input:focus, .swal2-textarea:focus, .swal2-select:focus { border-color: var(--primary-color) !important; box-shadow: 0 0 0 4px color-mix(in srgb,var(--primary-color) 14%,transparent) !important; }
+        .swal2-validation-message { margin: .85rem auto 0 !important; border-radius: 12px !important; background: rgba(201,79,102,.1) !important; color: var(--error-color) !important; }
+        .swal2-actions { width: 100%; margin: 1.35rem auto 0 !important; gap: .65rem !important; }
+        .swal2-styled { min-height: 44px !important; margin: 0 !important; padding: .75rem 1.15rem !important; border-radius: 12px !important; font-size: .92rem !important; font-weight: 700 !important; box-shadow: 0 5px 14px rgba(32,40,58,.12) !important; transition: transform .16s ease,filter .16s ease !important; }
+        .swal2-styled:hover { transform: translateY(-1px); filter: brightness(1.04); }
+        .swal2-styled:focus { box-shadow: 0 0 0 3px rgba(101,84,164,.18) !important; }
+        .swal2-styled.swal2-cancel { border: 1px solid #e0e4ed !important; background: #f0f2f7 !important; color: #566176 !important; }
+        .swal2-close { width: 34px !important; height: 34px !important; border-radius: 10px !important; color: var(--text-muted) !important; font-size: 1.5rem !important; }
+        .swal2-close:hover { background: #f1f2f7 !important; color: var(--text-color) !important; }
+        .swal2-icon { margin: .3rem auto .7rem !important; }
+        .swal2-toast { border: 1px solid rgba(101,84,164,.14) !important; border-radius: 16px !important; box-shadow: 0 18px 48px rgba(27,35,55,.2) !important; }
+        html[data-theme="dark"] .swal2-container.swal2-backdrop-show { background: rgba(3,8,18,.68) !important; }
+        html[data-theme="dark"] .swal2-popup { border-color: rgba(148,163,184,.18) !important; background: linear-gradient(90deg,var(--primary-color),var(--secondary-color)) top/100% 3px no-repeat, linear-gradient(155deg,#1d2841,#111827) !important; color: #f1f5f9 !important; box-shadow: 0 30px 90px rgba(0,0,0,.5) !important; }
+        html[data-theme="dark"] .swal2-title { color: #f1f5f9 !important; }
+        html[data-theme="dark"] .swal2-html-container { color: #aab7ca !important; }
+        html[data-theme="dark"] .swal2-input, html[data-theme="dark"] .swal2-textarea, html[data-theme="dark"] .swal2-select { border-color: rgba(148,163,184,.28) !important; background: rgba(8,13,25,.75) !important; color: #f1f5f9 !important; }
+        html[data-theme="dark"] .swal2-input::placeholder, html[data-theme="dark"] .swal2-textarea::placeholder { color: #8998ae !important; }
+        html[data-theme="dark"] .swal2-styled.swal2-cancel { border-color: rgba(148,163,184,.2) !important; background: #26334c !important; color: #e2e8f0 !important; }
+        html[data-theme="dark"] .swal2-close:hover { background: rgba(255,255,255,.08) !important; color: #f1f5f9 !important; }
+        html[data-theme="dark"] .swal2-toast { border-color: rgba(148,163,184,.18) !important; background: linear-gradient(155deg,#1d2841,#111827) !important; color: #f1f5f9 !important; }
+        @media (max-width: 520px) {
+            .swal2-popup { padding: 1.5rem 1.15rem !important; border-radius: 20px !important; }
+            .swal2-actions { gap: .5rem !important; }
+            .swal2-styled { flex: 1; padding-right: .8rem !important; padding-left: .8rem !important; }
+        }
+        .swal2-container { overflow-y: auto !important; padding: 12px !important; }
+        .swal2-popup { max-height: calc(100vh - 24px) !important; overflow-y: auto !important; overscroll-behavior: contain; }
+        @supports (height: 100dvh) { .swal2-popup { max-height: calc(100dvh - 24px) !important; } }
+        @media (max-height: 520px) {
+            .swal2-popup { padding: 1rem !important; border-radius: 18px !important; }
+            .swal2-title { margin-bottom: .3rem !important; font-size: 1.25rem !important; }
+            .swal2-html-container { margin-top: .3rem !important; }
+            .swal2-icon { width: 3.5em !important; height: 3.5em !important; margin: .2rem auto .35rem !important; }
+            .swal2-input { height: 42px !important; margin-top: .45rem !important; }
+            .swal2-actions { margin-top: .7rem !important; }
+        }
+    </style>
+</head>
+<body>
+
+    <button class="theme-toggle" id="welcome-theme-toggle" type="button" aria-label="Ativar tema escuro"><i class="fas fa-moon"></i></button>
+    <div id="main-app">
+        <header>
+            <button class="header-btn" id="btn-profile"><i class="fas fa-user-circle"></i></button>
+            <h1 id="header-title">
+                <span><i class="fas fa-home"></i> Hub da Casa</span>
+                <span class="house-subtitle" id="house-name-display">Carregando...</span>
+            </h1>
+            <div class="header-actions">
+                <button class="header-btn" id="btn-settings" aria-label="Configurações"><i class="fas fa-cog"></i></button>
+                <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Ativar tema escuro"><i class="fas fa-moon"></i></button>
+            </div>
+        </header>
+
+        <div class="container" id="hub-container">
+            <a href="listadecompras.html" class="hub-card compras" onclick="marcarComoVisto('compras')">
+                <div class="badge-pulse" id="badge-compras"></div>
+                <i class="fas fa-shopping-basket"></i>
+                <span>Lista de Compras</span>
+            </a>
+            
+            <a href="tarefas.html" class="hub-card tarefas" onclick="marcarComoVisto('tarefas')">
+                <div class="badge-pulse" id="badge-tarefas"></div>
+                <i class="fas fa-clipboard-list"></i>
+                <span>Tarefas da Casa</span>
+            </a>
+            
+            <a href="financas.html" class="hub-card financas" onclick="marcarComoVisto('financas')">
+                <div class="badge-pulse" id="badge-financas"></div>
+                <i class="fas fa-wallet"></i>
+                <span>Finanças</span>
+            </a>
+            
+            <a href="chat.html" class="hub-card membros" onclick="marcarComoVisto('chat')">
+                <div class="badge-pulse" id="badge-chat"></div>
+                <i class="fas fa-comments"></i>
+                <span>Chat da Casa</span>
+            </a>
+
+            <a href="pets.html" class="hub-card pets">
+                <i class="fas fa-paw" aria-hidden="true"></i>
+                <span>Pets</span>
+            </a>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getDatabase, ref, onValue, update, remove, get, set } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+        import { getMessaging, getToken } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-messaging.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyAI-dHKJYJVOHknaQCWaNsKlRiLTmdWNTg",
+            authDomain: "lista-de-compras-e744f.firebaseapp.com",
+            databaseURL: "https://lista-de-compras-e744f-default-rtdb.firebaseio.com",
+            projectId: "lista-de-compras-e744f",
+            storageBucket: "lista-de-compras-e744f.firebasestorage.app",
+            messagingSenderId: "839320575020",
+            appId: "1:839320575020:web:b58a4470506688a1418589",
+            measurementId: "G-G17ZN6YWGZ"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+        const messaging = getMessaging(app);
+
+        let userName = localStorage.getItem('userName'); 
+        let currentHouseCode = localStorage.getItem('houseCode');
+        let houseData = null;
+        let userData = { exibicao: userName, bio: '', foto: '', tags: ['novato'] };
+
+        // Variável global para guardar os dados mais recentes do DB
+        window.dadosAtuaisModulos = {};
+
+        const MISSOES = {
+            'novato': { icone: '🌱', nome: 'Novato', desc: 'Criou um perfil no Hub.', especial: false },
+            'proprietario': { icone: '👑', nome: 'Proprietário', desc: 'É dono de uma casa.', especial: true },
+            'hospede': { icone: '🤝', nome: 'Hóspede', desc: 'Participa de uma casa.', especial: false },
+            'expressivo': { icone: '🗣️', nome: 'Expressivo', desc: 'Adicionou uma biografia.', especial: false },
+            'estiloso': { icone: '📸', nome: 'Estiloso', desc: 'Adicionou uma foto de perfil.', especial: false },
+            'camaleao': { icone: '🎭', nome: 'Camaleão', desc: 'Personalizou o nome de exibição.', especial: false },
+            'republica': { icone: '🏘️', nome: 'República', desc: 'Mora numa casa com 3+ membros.', especial: true },
+            'multidao': { icone: '🏟️', nome: 'Multidão', desc: 'Mora numa casa com 5+ membros.', especial: true },
+            'tarefeiro': { icone: '🧹', nome: 'Tarefeiro', desc: 'Completou 10 tarefas (Secreto).', especial: true },
+            'comprador': { icone: '🛒', nome: 'Comprador', desc: 'Fez compras para a casa (Secreto).', especial: false }
+        };
+
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        function playSound(type) {
+            const presets = {
+                click: { duration: 0.055, volume: 0.025, notes: [{ frequency: 560, delay: 0 }] },
+                success: { duration: 0.16, volume: 0.045, notes: [{ frequency: 523, delay: 0 }, { frequency: 659, delay: 0.075 }] },
+                delete: { duration: 0.13, volume: 0.03, notes: [{ frequency: 330, delay: 0 }, { frequency: 247, delay: 0.07 }] },
+                tag: { duration: 0.18, volume: 0.04, notes: [{ frequency: 659, delay: 0 }, { frequency: 784, delay: 0.06 }, { frequency: 988, delay: 0.12 }] }
+            };
+            const preset = presets[type];
+            if (!preset) return;
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const now = audioCtx.currentTime;
+            preset.notes.forEach(({ frequency, delay }) => {
+                const startAt = now + delay;
+                const endAt = startAt + preset.duration;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(frequency, startAt);
+                osc.frequency.exponentialRampToValueAtTime(frequency * 0.94, endAt);
+                gain.gain.setValueAtTime(0.0001, startAt);
+                gain.gain.linearRampToValueAtTime(preset.volume, startAt + 0.012);
+                gain.gain.exponentialRampToValueAtTime(0.0001, endAt);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(startAt);
+                osc.stop(endAt + 0.01);
+            });
+        }
+
+        async function initApp() {
+            if (!userName) {
+                const { value: name } = await Swal.fire({
+                    title: 'Bem-vindo ao Hub!',
+                    text: 'Crie seu usuário (sem espaços ou símbolos). Este será seu @ único!',
+                    input: 'text',
+                    allowOutsideClick: false,
+                    confirmButtonText: 'Entrar',
+                    confirmButtonColor: '#bb86fc',
+                    inputValidator: (value) => {
+                        if (!value) return 'Você precisa digitar um nome!';
+                        if (/[.$#[\]\s]/.test(value)) return 'O usuário não pode conter espaços ou símbolos especiais';
+                    }
+                });
+                if (name) {
+                    userName = name.trim();
+                    localStorage.setItem('userName', userName);
+                    await set(ref(db, `usuarios/${userName}`), { exibicao: userName, bio: '', foto: '', tags: ['novato'] });
+                    playSound('success');
+                }
+            }
+
+            onValue(ref(db, `usuarios/${userName}`), (snapshot) => {
+                if(snapshot.exists()) {
+                    userData = snapshot.val();
+                    if(!userData.tags) userData.tags = ['novato'];
+                    checkMissions(); 
+                } else {
+                    set(ref(db, `usuarios/${userName}`), userData);
+                }
+            });
+
+            if (!currentHouseCode) {
+                await showHouseSelection();
+            } else {
+                loadHouse(currentHouseCode);
+            }
+        }
+
+        window.unlockTag = async function(tagId) {
+            if (!userData.tags.includes(tagId) && MISSOES[tagId]) {
+                const novasTags = [...userData.tags, tagId];
+                await update(ref(db, `usuarios/${userName}`), { tags: novasTags });
+                
+                playSound('tag');
+                Swal.fire({
+                    toast: true,
+                    position: 'top-end',
+                    icon: 'success',
+                    title: `Nova Tag Desbloqueada: ${MISSOES[tagId].icone} ${MISSOES[tagId].nome}`,
+                    showConfirmButton: false,
+                    timer: 4000,
+                    background: '#1e1e1e',
+                    color: '#bb86fc'
+                });
+            }
+        }
+
+        function checkMissions() {
+            if(userData.bio && userData.bio.length > 0) window.unlockTag('expressivo');
+            if(userData.foto && userData.foto.length > 0) window.unlockTag('estiloso');
+            if(userData.exibicao !== userName) window.unlockTag('camaleao');
+            
+            if(houseData) {
+                if(houseData.dono === userName) window.unlockTag('proprietario');
+                else window.unlockTag('hospede');
+
+                const qtdMembros = Object.keys(houseData.membros).length;
+                if(qtdMembros >= 3) window.unlockTag('republica');
+                if(qtdMembros >= 5) window.unlockTag('multidao');
+            }
+        }
+
+        async function showHouseSelection() {
+            const result = await Swal.fire({
+                title: `Olá, ${userData.exibicao}!`,
+                text: 'Você precisa de uma casa ativa para acessar o Hub.',
+                showCancelButton: true,
+                confirmButtonText: '<i class="fas fa-home"></i> Criar Casa',
+                cancelButtonText: '<i class="fas fa-sign-in-alt"></i> Entrar com Código',
+                confirmButtonColor: '#bb86fc',
+                cancelButtonColor: '#03dac6',
+                allowOutsideClick: false
+            });
+
+            if (result.isConfirmed) await createNewHouse();
+            else if (result.dismiss === Swal.DismissReason.cancel) await joinHouse();
+        }
+
+        async function createNewHouse() {
+            const { value: houseName } = await Swal.fire({
+                title: 'Nova Casa', input: 'text', inputPlaceholder: 'Nome da Casa', showCancelButton: true, confirmButtonColor: '#bb86fc', inputValidator: (value) => { if (!value) return 'A casa precisa de um nome!'; }
+            });
+            if (!houseName) { await showHouseSelection(); return; }
+
+            const code = Math.random().toString(36).substring(2, 8).toUpperCase();
+            await set(ref(db, `casas/${code}`), { nome: houseName.trim(), dono: userName, membros: { [userName]: true } });
+            
+            currentHouseCode = code; localStorage.setItem('houseCode', code); playSound('success');
+            await Swal.fire('Casa Criada!', `O código é: <b style="color:var(--secondary-color); font-size:1.4rem;">${code}</b>`, 'success');
+            loadHouse(code);
+        }
+
+        let houseQrScanner = null;
+        let houseQrScannerStarting = false;
+
+        async function stopHouseQrScanner() {
+            const scanner = houseQrScanner;
+            houseQrScanner = null;
+            if (!scanner || houseQrScannerStarting) return;
+            if (scanner.isScanning) await scanner.stop();
+            scanner.clear();
+        }
+
+        async function startHouseQrScanner() {
+            const status = document.getElementById('house-qr-scan-status');
+            const reader = document.getElementById('house-qr-reader');
+            if (typeof window.Html5Qrcode !== 'function') {
+                status.textContent = 'Leitor indisponível. Você ainda pode digitar o código.';
+                return;
+            }
+            if (houseQrScannerStarting || (houseQrScanner && houseQrScanner.isScanning)) return;
+
+            reader.hidden = false;
+            status.textContent = 'Solicitando acesso à câmera...';
+            const scanner = new window.Html5Qrcode('house-qr-reader');
+            houseQrScanner = scanner;
+            houseQrScannerStarting = true;
+            try {
+                await scanner.start(
+                    { facingMode: 'environment' },
+                    { fps: 10, qrbox: { width: 220, height: 220 } },
+                    async (decodedText) => {
+                        if (houseQrScanner !== scanner) return;
+                        const code = decodedText.trim().toUpperCase();
+                        if (!/^[A-Z0-9]{6}$/.test(code)) {
+                            status.textContent = 'Esse QR não contém um código de casa válido.';
+                            return;
+                        }
+                        document.getElementById('house-code-input').value = code;
+                        status.textContent = 'Código lido! Confirme para entrar na casa.';
+                        window.casaPlaySound('confirm');
+                        reader.hidden = true;
+                        try {
+                            await stopHouseQrScanner();
+                        } catch (error) {
+                            console.error('Não foi possível encerrar o leitor QR:', error);
+                        }
+                    },
+                    () => {}
+                );
+                if (houseQrScanner !== scanner) {
+                    if (scanner.isScanning) await scanner.stop();
+                    scanner.clear();
+                    return;
+                }
+                status.textContent = 'Aponte a câmera para o QR code da casa.';
+            } catch (error) {
+                console.error('Não foi possível iniciar o leitor QR:', error);
+                if (houseQrScanner === scanner) houseQrScanner = null;
+                reader.hidden = true;
+                status.textContent = 'Não foi possível acessar a câmera. Permita o acesso ou digite o código.';
+                scanner.clear();
+            } finally {
+                houseQrScannerStarting = false;
+            }
+        }
+
+        async function joinHouse() {
+            const { value: code } = await Swal.fire({
+                title: 'Entrar em uma Casa',
+                html: `
+                    <p style="color:var(--text-muted); margin-bottom:8px;">Digite o código ou leia o QR code da casa.</p>
+                    <input id="house-code-input" class="swal2-input" maxlength="6" autocomplete="off" placeholder="Código da casa">
+                    <button id="house-scan-qr-button" class="house-qr-scan-button" type="button"><i class="fas fa-camera"></i> Ler QR code</button>
+                    <div id="house-qr-reader" hidden></div>
+                    <span id="house-qr-scan-status" class="house-qr-status" role="status" aria-live="polite"></span>
+                `,
+                showCancelButton: true,
+                confirmButtonText: 'Entrar',
+                cancelButtonText: 'Cancelar',
+                confirmButtonColor: '#03dac6',
+                focusConfirm: false,
+                didOpen: () => {
+                    document.getElementById('house-scan-qr-button').addEventListener('click', startHouseQrScanner);
+                },
+                willClose: () => {
+                    stopHouseQrScanner().catch((error) => console.error('Não foi possível encerrar o leitor QR:', error));
+                },
+                preConfirm: () => {
+                    const codeInput = document.getElementById('house-code-input').value.trim().toUpperCase();
+                    if (!/^[A-Z0-9]{6}$/.test(codeInput)) {
+                        Swal.showValidationMessage('Digite ou leia um código válido de 6 caracteres.');
+                        return false;
+                    }
+                    return codeInput;
+                }
+            });
+            if (!code) { await showHouseSelection(); return; }
+
+            const snapshot = await get(ref(db, `casas/${code}`));
+            if (snapshot.exists()) {
+                await update(ref(db, `casas/${code}/membros`), { [userName]: true });
+                currentHouseCode = code; localStorage.setItem('houseCode', code); playSound('success'); loadHouse(currentHouseCode);
+            } else {
+                await Swal.fire('Erro', 'Nenhuma casa encontrada.', 'error'); await showHouseSelection();
+            }
+        }
+
+        function loadHouse(code) {
+            document.getElementById('main-app').style.display = 'flex';
+            document.getElementById('welcome-theme-toggle').hidden = true;
+            onValue(ref(db, `casas/${code}`), (snapshot) => {
+                if (!snapshot.exists()) {
+                    localStorage.removeItem('houseCode'); currentHouseCode = null; document.getElementById('main-app').style.display = 'none';
+                    document.getElementById('welcome-theme-toggle').hidden = false;
+                    Swal.fire('Aviso', 'A casa foi excluída.', 'info').then(() => {
+                        window.casaPlaySound('transition');
+                        window.location.reload();
+                    }); return;
+                }
+                houseData = snapshot.val();
+                document.getElementById('house-name-display').innerText = `${houseData.nome} (Cód: ${code})`;
+                if (!houseData.membros || !houseData.membros[userName]) {
+                    localStorage.removeItem('houseCode'); Swal.fire('Aviso', 'Você foi removido desta casa.', 'warning').then(() => {
+                        window.casaPlaySound('transition');
+                        window.location.reload();
+                    });
+                }
+                checkMissions(); 
+            });
+
+            // Inicia o sistema de notificações para esta casa
+            iniciarMonitoramentoNotificacoes(code);
+        }
+
+        // --- SISTEMA DE NOTIFICAÇÕES (Sem alterar outros HTMLs) --- //
+        function iniciarMonitoramentoNotificacoes(code) {
+            // Presumimos os caminhos onde os dados ficam salvos no Firebase
+            // Se as outras páginas usarem nomes diferentes (ex: 'lista' em vez de 'compras'), 
+            // basta alterar o "path" abaixo.
+            const modulos = [
+                { id: 'compras', path: `casas/${code}/compras` },
+                { id: 'tarefas', path: `casas/${code}/tarefas` },
+                { id: 'financas', path: `casas/${code}/financas` },
+                { id: 'chat', path: `casas/${code}/chat` }
+            ];
+
+            modulos.forEach(mod => {
+                onValue(ref(db, mod.path), (snapshot) => {
+                    let currentDataStr = "";
+                    if (snapshot.exists()) {
+                        currentDataStr = JSON.stringify(snapshot.val()); // Transforma os dados numa string para comparar
+                    }
+                    
+                    // Salva os dados atuais na memória para quando o usuário clicar no botão
+                    window.dadosAtuaisModulos[mod.id] = currentDataStr;
+                    
+                    // Pega a última "foto" que salvamos localmente
+                    const lastSeenStr = localStorage.getItem(`visto_${mod.id}_${code}`);
+                    const badge = document.getElementById(`badge-${mod.id}`);
+
+                    if (badge) {
+                        if (lastSeenStr !== null && lastSeenStr !== currentDataStr) {
+                            // Tem dado novo! Mostra o pulso.
+                            badge.style.display = 'block'; 
+                        } else {
+                            // Não tem mudança ou é a primeira vez.
+                            badge.style.display = 'none'; 
+                            if (lastSeenStr === null) {
+                                // Se for a primeira vez abrindo o app, salva o estado atual como "visto"
+                                localStorage.setItem(`visto_${mod.id}_${code}`, currentDataStr);
+                            }
+                        }
+                    }
+                });
+            });
+        }
+
+        // Essa função é chamada quando o usuário clica em um dos cards
+        window.marcarComoVisto = function(modId) {
+            if (window.dadosAtuaisModulos[modId] !== undefined) {
+                // Atualiza a "foto" local para os dados de agora, apagando a notificação
+                localStorage.setItem(`visto_${modId}_${currentHouseCode}`, window.dadosAtuaisModulos[modId]);
+            }
+        };
+        // --- FIM SISTEMA DE NOTIFICAÇÕES --- //
+
+        // --- SISTEMA DE PERFIL --- //
+        document.getElementById('btn-profile').addEventListener('click', () => {
+            abrirPerfil(userName, true);
+        });
+
+        window.abrirPerfil = async function(targetUserName, isMe) {
+            Swal.showLoading();
+            const snap = await get(ref(db, `usuarios/${targetUserName}`));
+            if(!snap.exists() && !isMe) {
+                Swal.fire('Ops', 'Usuário não encontrado!', 'error');
+                return;
+            }
+            
+            const pData = isMe ? userData : snap.val();
+            const tagsHtml = pData.tags ? pData.tags.map(t => {
+                const m = MISSOES[t];
+                return m ? `<span class="user-tag ${m.especial ? 'gold' : ''}" title="${m.desc}">${m.icone} ${m.nome}</span>` : '';
+            }).join('') : '';
+
+            const fotoHtml = pData.foto ? `<img src="${pData.foto}" class="profile-img">` : `<div class="profile-img"><i class="fas fa-user"></i></div>`;
+
+            let htmlContent = `
+                ${fotoHtml}
+                <h2 style="margin:0; color:var(--primary-color)">${pData.exibicao}</h2>
+                <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:10px;">@${targetUserName}</div>
+                <p class="profile-bio">"${pData.bio || 'Nenhuma bio definida ainda.'}"</p>
+                <div style="text-align:left; margin-top:15px; background:var(--bg-color); padding:10px; border-radius:8px;">
+                    <b style="font-size:0.9rem;">Tags & Conquistas:</b>
+                    <div class="tags-container">${tagsHtml || '<span class="user-tag">Sem tags</span>'}</div>
+                </div>
+                <div style="margin-top:20px; display:flex; gap:10px; flex-direction:column;">
+                    ${isMe ? `
+                        <button onclick="window.editarPerfil()" style="background:var(--secondary-color); color:#000; border:none; padding:10px; border-radius:8px; cursor:pointer; font-weight:bold;">
+                            <i class="fas fa-edit"></i> Editar Perfil
+                        </button>
+                    ` : ''}
+                    <button onclick="window.pesquisarPerfil()" style="background:transparent; border:1px solid var(--text-muted); color:var(--text-color); padding:10px; border-radius:8px; cursor:pointer;">
+                        <i class="fas fa-search"></i> Procurar outro Usuário
+                    </button>
+                </div>
+            `;
+
+            Swal.fire({ html: htmlContent, showConfirmButton: false, showCloseButton: true });
+        };
+
+        window.editarPerfil = async function() {
+            Swal.fire({
+                title: 'Editar Perfil',
+                html: `
+                    <div style="text-align:left; margin-bottom:10px;">
+                        <label style="font-size:0.85rem; color:var(--text-muted)">Nome de Exibição</label>
+                        <input id="swal-input-nome" class="swal2-input" style="width:100%; margin:5px 0 0 0;" placeholder="Nome visível" value="${userData.exibicao}">
+                    </div>
+                    <div style="text-align:left; margin-bottom:10px;">
+                        <label style="font-size:0.85rem; color:var(--text-muted)">Foto de Perfil (Selecione um Arquivo)</label>
+                        <input id="swal-input-foto" type="file" accept="image/*" class="swal2-input" style="width:100%; margin:5px 0 0 0; padding-top:6px;">
+                    </div>
+                    <div style="text-align:left; margin-bottom:10px;">
+                        <label style="font-size:0.85rem; color:var(--text-muted)">Sua Biografia</label>
+                        <textarea id="swal-input-bio" class="swal2-textarea" style="width:100%; margin:5px 0 0 0; height:70px;" placeholder="Conte algo sobre você...">${userData.bio || ''}</textarea>
+                    </div>
+                `,
+                focusConfirm: false,
+                showCancelButton: true,
+                confirmButtonColor: '#bb86fc',
+                cancelButtonText: 'Cancelar',
+                confirmButtonText: 'Salvar',
+                preConfirm: () => {
+                    const fileInput = document.getElementById('swal-input-foto');
+                    const file = fileInput.files[0];
+                    const exibicao = document.getElementById('swal-input-nome').value.trim() || userName;
+                    const bio = document.getElementById('swal-input-bio').value.trim();
+
+                    return new Promise((resolve) => {
+                        if (file) {
+                            if (file.size > 2 * 1024 * 1024) { 
+                                Swal.showValidationMessage('A imagem deve ter menos de 2MB!');
+                                resolve(false);
+                                return;
+                            }
+                            const reader = new FileReader();
+                            reader.onloadend = () => {
+                                resolve({ exibicao, bio, foto: reader.result });
+                            };
+                            reader.readAsDataURL(file);
+                        } else {
+                            resolve({ exibicao, bio, foto: userData.foto || '' });
+                        }
+                    });
+                }
+            }).then((result) => {
+                if (result.isConfirmed && result.value) {
+                    const formValues = result.value;
+                    update(ref(db, `usuarios/${userName}`), { 
+                        exibicao: formValues.exibicao, 
+                        foto: formValues.foto, 
+                        bio: formValues.bio 
+                    }).then(() => {
+                        playSound('success');
+                        abrirPerfil(userName, true);
+                    });
+                }
+            });
+        };
+
+        window.pesquisarPerfil = async function() {
+            const { value: searchName } = await Swal.fire({
+                title: 'Pesquisar Usuário',
+                input: 'text',
+                inputPlaceholder: 'Digite parte do nome ou do @...',
+                showCancelButton: true,
+                confirmButtonText: '<i class="fas fa-search"></i> Buscar',
+                confirmButtonColor: '#bb86fc'
+            });
+
+            if(searchName) {
+                Swal.showLoading();
+                const snapshot = await get(ref(db, 'usuarios'));
+                if (!snapshot.exists()) {
+                    Swal.fire('Ops', 'Nenhum usuário cadastrado no sistema.', 'error');
+                    return;
+                }
+                
+                const todosUsuarios = snapshot.val();
+                const termo = searchName.trim().toLowerCase();
+                const resultados = [];
+
+                Object.keys(todosUsuarios).forEach(uname => {
+                    const uData = todosUsuarios[uname];
+                    const exibicao = (uData.exibicao || '').toLowerCase();
+                    const username = uname.toLowerCase();
+                    
+                    if (exibicao.includes(termo) || username.includes(termo)) {
+                        resultados.push({ username: uname, ...uData });
+                    }
+                });
+
+                if (resultados.length === 0) {
+                    Swal.fire('Nenhum resultado', 'Não encontramos ninguém correspondente.', 'info');
+                } else if (resultados.length === 1) {
+                    abrirPerfil(resultados[0].username, resultados[0].username === userName);
+                } else {
+                    let listaHtml = `<p style="font-size:0.9rem; color:var(--text-muted); margin-bottom:10px;">Vários resultados encontrados:</p><div class="member-list">`;
+                    resultados.forEach(u => {
+                        const fotoPerfil = u.foto ? `<img src="${u.foto}" style="width:35px; height:35px; border-radius:50%; object-fit:cover; margin-right:10px; border: 1px solid var(--primary-color);">` : `<i class="fas fa-user-circle" style="font-size:35px; margin-right:10px; color:var(--text-muted);"></i>`;
+                        listaHtml += `
+                            <div class="member-item" onclick="Swal.close(); window.abrirPerfil('${u.username}', '${u.username}' === '${userName}')" style="cursor:pointer; padding:10px 5px;">
+                                <div style="display:flex; align-items:center;">
+                                    ${fotoPerfil}
+                                    <div style="text-align:left;">
+                                        <strong style="color:var(--primary-color); font-size:0.95rem;">${u.exibicao}</strong><br>
+                                        <span style="font-size:0.75rem; color:var(--text-muted);">@${u.username}</span>
+                                    </div>
+                                </div>
+                                <i class="fas fa-chevron-right" style="color:var(--text-muted); font-size:0.8rem;"></i>
+                            </div>
+                        `;
+                    });
+                    listaHtml += `</div>`;
+
+                    Swal.fire({
+                        title: 'Resultados da Busca',
+                        html: listaHtml,
+                        showConfirmButton: false,
+                        showCloseButton: true
+                    });
+                }
+            }
+        }
+        // --- FIM SISTEMA DE PERFIL --- //
+
+        // --- CONFIGURAÇÕES DA CASA --- //
+        document.getElementById('btn-settings').addEventListener('click', () => {
+            const isOwner = houseData.dono === userName;
+            
+            let htmlContent = `
+                <div class="house-qr-card">
+                    <p>Código para convidar: <b>${currentHouseCode}</b></p>
+                    <div id="house-qr-code" class="house-qr-code" aria-label="QR code para entrar nesta casa"></div>
+                    <span id="house-qr-status" class="house-qr-status">Escaneie este código para entrar na casa.</span>
+                </div>
+                <div class="member-list">
+                    <b>Membros:</b><br>
+                    ${Object.keys(houseData.membros).map(m => `
+                        <div class="member-item">
+                            <span onclick="window.abrirPerfil('${m}', '${m}' === '${userName}')" style="cursor:pointer; color:var(--primary-color); font-weight:bold;">@${m} ${m === houseData.dono ? '👑' : ''}</span>
+                            ${isOwner && m !== userName ? `<button onclick="window.removeMember('${m}')" style="font-size:0.9rem; background:none; border:none; color:var(--error-color); cursor:pointer;"><i class="fas fa-times"></i></button>` : ''}
+                        </div>
+                    `).join('')}
+                </div>
+                ${isOwner ? `
+                <div style="margin-top: 15px;">
+                    <button onclick="Swal.close(); window.deleteHouse()" style="background-color: var(--error-color); color: white; border: none; padding: 10px; border-radius: 8px; cursor: pointer; width: 100%; font-size: 1rem; font-weight: bold;">
+                        <i class="fas fa-trash-alt"></i> Sair e Excluir a Casa
+                    </button>
+                </div>` : ''}
+            `;
+
+            Swal.fire({
+                title: 'Configurações', html: htmlContent, showDenyButton: isOwner, showCancelButton: true,
+                confirmButtonText: isOwner ? 'Renomear Casa' : 'Sair da Casa', denyButtonText: isOwner ? 'Adicionar Membro' : '',
+                cancelButtonText: 'Fechar', confirmButtonColor: isOwner ? '#bb86fc' : '#cf6679', denyButtonColor: '#03dac6',
+                didOpen: () => {
+                    const qrContainer = document.getElementById('house-qr-code');
+                    if (typeof window.QRCode !== 'function') {
+                        qrContainer.textContent = 'QR code indisponível no momento. Compartilhe o código acima.';
+                        return;
+                    }
+                    try {
+                        new window.QRCode(qrContainer, {
+                            text: currentHouseCode,
+                            width: 184,
+                            height: 184,
+                            colorDark: '#111827',
+                            colorLight: '#ffffff',
+                            correctLevel: window.QRCode.CorrectLevel.H
+                        });
+                    } catch (error) {
+                        console.error('Não foi possível gerar o QR code da casa:', error);
+                        document.getElementById('house-qr-status').textContent = 'Não foi possível gerar o QR code. Compartilhe o código acima.';
+                    }
+                }
+            }).then((result) => {
+                if (result.isConfirmed) { if (isOwner) window.renameHouse(); else window.leaveHouse(); } 
+                else if (result.isDenied && isOwner) window.addMemberManual();
+            });
+        });
+
+        window.renameHouse = async () => {
+            const { value: novoNome } = await Swal.fire({ title: 'Renomear', input: 'text', inputValue: houseData.nome, showCancelButton: true, confirmButtonColor: '#bb86fc' });
+            if (novoNome) update(ref(db, `casas/${currentHouseCode}`), { nome: novoNome });
+        };
+
+        window.addMemberManual = async () => {
+            const { value: novoMembro } = await Swal.fire({ title: 'Adicionar Membro', text: 'Digite o @ exato da pessoa.', input: 'text', showCancelButton: true, confirmButtonColor: '#bb86fc' });
+            if (novoMembro) {
+                if (/[.$#[\]\s]/.test(novoMembro)) { Swal.fire('Nome inválido', 'O nome não pode conter símbolos ou espaços.', 'error'); return; }
+                update(ref(db, `casas/${currentHouseCode}/membros`), { [novoMembro.trim()]: true });
+                playSound('success');
+            }
+        };
+
+        window.removeMember = (membro) => { remove(ref(db, `casas/${currentHouseCode}/membros/${membro}`)); playSound('delete'); Swal.close(); };
+
+        window.leaveHouse = () => {
+            remove(ref(db, `casas/${currentHouseCode}/membros/${userName}`));
+            localStorage.removeItem('houseCode');
+            window.casaPlaySound('transition');
+            window.location.reload();
+        };
+
+        window.deleteHouse = () => {
+            Swal.fire({
+                title: 'Você tem certeza?', text: 'Isso irá EXCLUIR a casa e remover todos os membros. Não pode ser desfeito!', icon: 'warning', showCancelButton: true, confirmButtonColor: '#cf6679', confirmButtonText: 'Sim, excluir!'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    remove(ref(db, `casas/${currentHouseCode}`));
+                    localStorage.removeItem('houseCode');
+                    window.casaPlaySound('transition');
+                    window.location.reload();
+                }
+            });
+        };
+
+        initApp();
+    </script>
+    <script>
+        const themeToggleButtons = document.querySelectorAll('.theme-toggle');
+        function updateThemeToggle() {
+            const isDark = document.documentElement.dataset.theme === 'dark';
+            themeToggleButtons.forEach((button) => {
+                button.innerHTML = `<i class="fas fa-${isDark ? 'sun' : 'moon'}"></i>`;
+                button.setAttribute('aria-label', isDark ? 'Ativar tema claro' : 'Ativar tema escuro');
+                button.title = isDark ? 'Ativar tema claro' : 'Ativar tema escuro';
+                button.setAttribute('aria-pressed', String(isDark));
+            });
+        }
+        updateThemeToggle();
+        themeToggleButtons.forEach((button) => button.addEventListener('click', () => {
+            const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+            document.documentElement.dataset.theme = theme;
+            localStorage.setItem('casa-theme', theme);
+            updateThemeToggle();
+        }));
+    </script>
+    <script>
+        (() => {
+            const duration = 260;
+            const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            let audioContext = null;
+            const soundPresets = {
+                click: { duration: 0.055, volume: 0.025, notes: [{ frequency: 560, delay: 0 }] },
+                confirm: { duration: 0.08, volume: 0.018, notes: [{ frequency: 660, delay: 0 }] },
+                transition: { duration: 0.2, volume: 0.025, notes: [{ frequency: 480, delay: 0 }] }
+            };
+            function playUiSound(type) {
+                const preset = soundPresets[type];
+                if (!preset || !AudioContextClass) return;
+                audioContext = audioContext || new AudioContextClass();
+                if (audioContext.state === 'suspended') {
+                    audioContext.resume().catch((error) => console.error('Não foi possível iniciar o áudio:', error));
+                }
+                const now = audioContext.currentTime;
+                preset.notes.forEach(({ frequency, delay }) => {
+                    const startAt = now + delay;
+                    const endAt = startAt + preset.duration;
+                    const oscillator = audioContext.createOscillator();
+                    const gain = audioContext.createGain();
+                    oscillator.type = 'sine';
+                    oscillator.frequency.setValueAtTime(frequency, startAt);
+                    oscillator.frequency.exponentialRampToValueAtTime(frequency * (type === 'transition' ? 0.42 : 0.94), endAt);
+                    gain.gain.setValueAtTime(0.0001, startAt);
+                    gain.gain.linearRampToValueAtTime(preset.volume, startAt + 0.012);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, endAt);
+                    oscillator.connect(gain);
+                    gain.connect(audioContext.destination);
+                    oscillator.start(startAt);
+                    oscillator.stop(endAt + 0.01);
+                });
+            }
+            window.casaPlaySound = playUiSound;
+            document.addEventListener('click', (event) => {
+                const target = event.target instanceof Element
+                    ? event.target.closest('button, a[href], [role="button"], [onclick], [tabindex="0"], input[type="checkbox"], input[type="radio"], input[type="range"], select, summary')
+                    : null;
+                if (target && !target.matches(':disabled') && target.getAttribute('aria-disabled') !== 'true') playUiSound('click');
+            });
+            document.addEventListener('change', (event) => {
+                const target = event.target;
+                const hasEditableValue = target instanceof HTMLInputElement && !/^(button|submit|reset|checkbox|radio|range)$/i.test(target.type);
+                if (hasEditableValue || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) playUiSound('confirm');
+            });
+            function navigateTo(url) {
+                if (document.body.classList.contains('page-leaving-right') || document.body.classList.contains('page-leaving-left')) return;
+                const destination = new URL(url, window.location.href);
+                playUiSound('transition');
+                if (reducedMotion.matches) {
+                    window.location.assign(destination.href);
+                    return;
+                }
+                const isIndexPage = window.location.pathname.toLowerCase().endsWith('/index.html');
+                const isIndexDestination = destination.pathname.toLowerCase().endsWith('/index.html');
+                const direction = isIndexPage && !isIndexDestination ? 'right' : isIndexDestination ? 'left' : 'right';
+                localStorage.setItem('casa-page-transition', `${direction}:${Date.now()}`);
+                document.documentElement.removeAttribute('data-page-enter');
+                document.body.classList.add(`page-leaving-${direction}`);
+                window.setTimeout(() => window.location.assign(destination.href), duration);
+            }
+            window.navigateTo = navigateTo;
+            window.navigateBack = (event) => {
+                event.preventDefault();
+                playUiSound('transition');
+                if (reducedMotion.matches) {
+                    window.history.back();
+                    return;
+                }
+                if (document.body.classList.contains('page-leaving-right') || document.body.classList.contains('page-leaving-left')) return;
+                localStorage.setItem('casa-page-transition', `left:${Date.now()}`);
+                document.documentElement.removeAttribute('data-page-enter');
+                document.body.classList.add('page-leaving-left');
+                window.setTimeout(() => window.history.back(), duration);
+            };
+            document.addEventListener('click', (event) => {
+                const clicked = event.target instanceof Element ? event.target : null;
+                const link = clicked ? clicked.closest('a[href]') : null;
+                if (!link || event.defaultPrevented || link.hasAttribute('download') || (link.target && link.target !== '_self') ||
+                    event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                const destination = new URL(link.href, window.location.href);
+                if (destination.protocol !== window.location.protocol ||
+                    (destination.protocol !== 'file:' && destination.origin !== window.location.origin) ||
+                    (destination.pathname === window.location.pathname && destination.search === window.location.search)) return;
+                event.preventDefault();
+                navigateTo(destination.href);
+            });
+        })();
+    </script>
+</body>
+</html>

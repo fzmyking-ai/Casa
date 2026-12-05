@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Em Desenvolvimento</title>
+    <script>
+        const documentRoot = document.documentElement;
+        documentRoot.dataset.theme = localStorage.getItem('casa-theme') === 'dark' ? 'dark' : 'light';
+        const savedPageTransition = localStorage.getItem('casa-page-transition');
+        if (savedPageTransition) {
+            const [direction, timestamp] = savedPageTransition.split(':');
+            if ((direction === 'left' || direction === 'right') && Date.now() - Number(timestamp) < 3000) {
+                documentRoot.dataset.pageEnter = direction;
+            }
+            localStorage.removeItem('casa-page-transition');
+        }
+    </script>
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        :root {
+            --bg-color: #121212;
+            --surface-color: #1e1e1e;
+            --primary-color: #bb86fc;
+            --secondary-color: #03dac6;
+            --error-color: #cf6679;
+            --text-color: #e1e1e1;
+            --text-muted: #888888;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .container {
+            background-color: var(--surface-color);
+            padding: 40px 30px;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            max-width: 420px;
+            width: 100%;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            animation: cardAppear 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        @keyframes cardAppear {
+            from { opacity: 0; transform: scale(0.9) translateY(20px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+
+        /* Container do Rostinho com Animação de Flutuar */
+        .face-box {
+            margin-bottom: 30px;
+            animation: float 4s ease-in-out infinite;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-12px) rotate(-2deg); }
+        }
+
+        h1 {
+            font-size: 1.6rem;
+            color: var(--primary-color);
+            margin-bottom: 12px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+        }
+
+        p {
+            color: var(--text-muted);
+            font-size: 0.95rem;
+            line-height: 1.6;
+            margin-bottom: 30px;
+            padding: 0 10px;
+        }
+
+        /* Botão de Voltar Estilizado com a UI Existente */
+        .btn-back {
+            background-color: var(--secondary-color);
+            color: #121212;
+            border: none;
+            border-radius: 30px;
+            padding: 14px 32px;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(3, 218, 198, 0.3);
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            transition: transform 0.1s, box-shadow 0.2s, background-color 0.2s;
+            text-decoration: none;
+        }
+
+        .btn-back:hover {
+            background-color: #02bfae;
+            box-shadow: 0 6px 20px rgba(3, 218, 198, 0.4);
+        }
+
+        .btn-back:active {
+            transform: scale(0.96);
+        }
+
+        /* Elementos da Lágrima Animada */
+        .tear {
+            animation: dropTear 2.5s ease-in-out infinite;
+            transform-origin: top center;
+        }
+
+        @keyframes dropTear {
+            0% { transform: translateY(0) scale(0.3); opacity: 0; }
+            20% { opacity: 1; transform: translateY(2px) scale(1); }
+            60%, 100% { transform: translateY(22px) scale(0.6); opacity: 0; }
+        }
+
+        :root {
+            color-scheme: dark;
+            --bg-color: #0b1020;
+            --surface-color: #151d31;
+            --primary-color: #a78bfa;
+            --secondary-color: #5eead4;
+            --error-color: #fb7185;
+            --text-color: #f1f5f9;
+            --text-muted: #9aa8bd;
+        }
+        body {
+            background:
+                radial-gradient(800px 520px at 15% 5%, rgba(139,92,246,.18), transparent 62%),
+                radial-gradient(700px 500px at 100% 100%, rgba(45,212,191,.08), transparent 65%),
+                var(--bg-color);
+        }
+        .container {
+            background: linear-gradient(150deg,rgba(27,36,58,.98),rgba(17,24,41,.98));
+            border: 1px solid rgba(148,163,184,.18);
+            border-radius: 26px;
+            box-shadow: 0 26px 70px rgba(0,0,0,.38), inset 0 1px rgba(255,255,255,.04);
+        }
+        .face-box svg circle:first-child { fill: #202b45; }
+        h1 { color: #c4b5fd; }
+        p { color: #aab8cc; }
+        .btn-back {
+            background: linear-gradient(135deg,#99f6e4,#2dd4bf);
+            box-shadow: 0 10px 26px rgba(45,212,191,.2);
+        }
+        .btn-back:hover { background: linear-gradient(135deg,#b7fff2,#5eead4); }
+        a:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 4px; }
+        @media (max-width: 480px) { .container { padding: 32px 22px; border-radius: 22px; } }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+        }
+
+        :root {
+            color-scheme: light;
+            --bg-color: #f4f6fb;
+            --surface-color: #ffffff;
+            --primary-color: #6554a4;
+            --secondary-color: #16877d;
+            --error-color: #c94f66;
+            --text-color: #20283a;
+            --text-muted: #68758a;
+        }
+        body { background: radial-gradient(800px 440px at 10% -15%, #e8eaff, transparent 70%), #f4f6fb; }
+        .container { background: #fff; border-color: #e3e7ef; box-shadow: 0 18px 48px rgba(32,40,58,.1); }
+        .face-box svg circle:first-child { fill: #f0eef9; }
+        h1 { color: #6554a4; }
+        p { color: #68758a; }
+        .btn-back { color: #fff; background: #16877d; box-shadow: 0 6px 16px rgba(22,135,125,.18); }
+        .btn-back:hover { background: #11766d; box-shadow: 0 8px 20px rgba(22,135,125,.23); }
+        .theme-toggle { position: fixed; top: 16px; right: 16px; z-index: 5; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1px solid #e3e7ef; border-radius: 14px; background: rgba(255,255,255,.86); color: #48546a; box-shadow: 0 5px 16px rgba(32,40,58,.08); cursor: pointer; font-size: 1rem; backdrop-filter: blur(12px); }
+        .theme-toggle:hover { color: #6554a4; background: #fff; }
+        html[data-theme="dark"] {
+            color-scheme: dark;
+            --bg-color: #0b1020;
+            --surface-color: #151d31;
+            --primary-color: #a78bfa;
+            --secondary-color: #5eead4;
+            --error-color: #fb7185;
+            --text-color: #f1f5f9;
+            --text-muted: #9aa8bd;
+        }
+        html[data-theme="dark"] body { background: radial-gradient(800px 520px at 15% 5%,rgba(139,92,246,.18),transparent 62%),radial-gradient(700px 500px at 100% 100%,rgba(45,212,191,.08),transparent 65%),var(--bg-color); }
+        html[data-theme="dark"] .container { background: linear-gradient(150deg,rgba(27,36,58,.98),rgba(17,24,41,.98)); border-color: rgba(148,163,184,.18); box-shadow: 0 26px 70px rgba(0,0,0,.38),inset 0 1px rgba(255,255,255,.04); }
+        html[data-theme="dark"] .face-box svg circle:first-child { fill: #202b45; }
+        html[data-theme="dark"] h1 { color: #c4b5fd; }
+        html[data-theme="dark"] p { color: #aab8cc; }
+        html[data-theme="dark"] .btn-back { color: #062b2b; background: linear-gradient(135deg,#99f6e4,#2dd4bf); box-shadow: 0 10px 26px rgba(45,212,191,.2); }
+        html[data-theme="dark"] .btn-back:hover { background: linear-gradient(135deg,#b7fff2,#5eead4); }
+        html[data-theme="dark"] .theme-toggle { color: #f1f5f9; background: rgba(21,29,49,.86); border-color: rgba(148,163,184,.18); box-shadow: 0 5px 18px rgba(0,0,0,.24); }
+        html[data-theme="dark"] .theme-toggle:hover { color: #c4b5fd; background: #1b2941; }
+        html { overflow-x: hidden; background: var(--bg-color); }
+        body { animation: casa-page-enter 220ms ease-out both; }
+        body.page-leaving-right { animation: casa-page-leave-right 260ms cubic-bezier(.55,.06,.68,.19) forwards; pointer-events: none; }
+        body.page-leaving-left { animation: casa-page-leave-left 260ms cubic-bezier(.55,.06,.68,.19) forwards; pointer-events: none; }
+        html[data-page-enter="right"] body { animation: casa-page-enter-right 260ms cubic-bezier(.22,.61,.36,1) both; }
+        html[data-page-enter="left"] body { animation: casa-page-enter-left 260ms cubic-bezier(.22,.61,.36,1) both; }
+        @keyframes casa-page-enter { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes casa-page-enter-right { from { opacity: .9; transform: translateX(100vw); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes casa-page-enter-left { from { opacity: .9; transform: translateX(-100vw); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes casa-page-leave-right { to { opacity: .9; transform: translateX(100vw); } }
+        @keyframes casa-page-leave-left { to { opacity: .9; transform: translateX(-100vw); } }
+        @media (prefers-reduced-motion: reduce) { body, body.page-leaving-right, body.page-leaving-left { animation: none !important; } }
+    </style>
+</head>
+<body>
+
+    <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Ativar tema escuro"><i class="fas fa-moon"></i></button>
+    <div class="container">
+        <div class="face-box">
+            <svg width="140" height="140" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="50" cy="50" r="44" fill="#252525" stroke="var(--primary-color)" stroke-width="3.5" />
+                
+                <path d="M 31 46 Q 36 39 41 45" stroke="var(--text-color)" stroke-width="3.5" stroke-linecap="round" fill="none" />
+                <path d="M 59 45 Q 64 39 69 46" stroke="var(--text-color)" stroke-width="3.5" stroke-linecap="round" fill="none" />
+                
+                <circle cx="36" cy="48" r="2.5" fill="var(--text-color)" />
+                <circle cx="64" cy="48" r="2.5" fill="var(--text-color)" />
+
+                <circle cx="26" cy="56" r="6" fill="#ff79c6" opacity="0.35" />
+                <circle cx="74" cy="56" r="6" fill="#ff79c6" opacity="0.35" />
+                
+                <path d="M 43 65 Q 50 57 57 65" stroke="var(--text-color)" stroke-width="3.5" stroke-linecap="round" fill="none" />
+                
+                <path class="tear" d="M 64 53 Q 61 59 64 61 Q 67 59 64 53" fill="var(--secondary-color)" />
+            </svg>
+        </div>
+
+        <h1>Página em Desenvolvimento</h1>
+        <p>Ahhh... Desculpe! Esta funcionalidade ainda está sendo construída com muito carinho. Volte a conferir em breve! ✨</p>
+        
+        <a href="javascript:history.back()" class="btn-back" onclick="navigateBack(event)">
+            <i class="fas fa-arrow-left"></i> Voltar para o App
+        </a>
+    </div>
+
+    <script>
+        const themeToggle = document.getElementById('theme-toggle');
+        function updateThemeToggle() {
+            const isDark = document.documentElement.dataset.theme === 'dark';
+            themeToggle.innerHTML = `<i class="fas fa-${isDark ? 'sun' : 'moon'}"></i>`;
+            themeToggle.setAttribute('aria-label', isDark ? 'Ativar tema claro' : 'Ativar tema escuro');
+            themeToggle.title = isDark ? 'Ativar tema claro' : 'Ativar tema escuro';
+            themeToggle.setAttribute('aria-pressed', String(isDark));
+        }
+        updateThemeToggle();
+        themeToggle.addEventListener('click', () => {
+            const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+            document.documentElement.dataset.theme = theme;
+            localStorage.setItem('casa-theme', theme);
+            updateThemeToggle();
+        });
+    </script>
+    <script>
+        (() => {
+            const duration = 260;
+            const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            let audioContext = null;
+            const soundPresets = {
+                click: { duration: 0.055, volume: 0.025, notes: [{ frequency: 560, delay: 0 }] },
+                confirm: { duration: 0.08, volume: 0.018, notes: [{ frequency: 660, delay: 0 }] },
+                transition: { duration: 0.2, volume: 0.025, notes: [{ frequency: 480, delay: 0 }] }
+            };
+            function playUiSound(type) {
+                const preset = soundPresets[type];
+                if (!preset || !AudioContextClass) return;
+                audioContext = audioContext || new AudioContextClass();
+                if (audioContext.state === 'suspended') {
+                    audioContext.resume().catch((error) => console.error('Não foi possível iniciar o áudio:', error));
+                }
+                const now = audioContext.currentTime;
+                preset.notes.forEach(({ frequency, delay }) => {
+                    const startAt = now + delay;
+                    const endAt = startAt + preset.duration;
+                    const oscillator = audioContext.createOscillator();
+                    const gain = audioContext.createGain();
+                    oscillator.type = 'sine';
+                    oscillator.frequency.setValueAtTime(frequency, startAt);
+                    oscillator.frequency.exponentialRampToValueAtTime(frequency * (type === 'transition' ? 0.42 : 0.94), endAt);
+                    gain.gain.setValueAtTime(0.0001, startAt);
+                    gain.gain.linearRampToValueAtTime(preset.volume, startAt + 0.012);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, endAt);
+                    oscillator.connect(gain);
+                    gain.connect(audioContext.destination);
+                    oscillator.start(startAt);
+                    oscillator.stop(endAt + 0.01);
+                });
+            }
+            window.casaPlaySound = playUiSound;
+            document.addEventListener('click', (event) => {
+                const target = event.target instanceof Element
+                    ? event.target.closest('button, a[href], [role="button"], [onclick], [tabindex="0"], input[type="checkbox"], input[type="radio"], input[type="range"], select, summary')
+                    : null;
+                if (target && !target.matches(':disabled') && target.getAttribute('aria-disabled') !== 'true') playUiSound('click');
+            });
+            document.addEventListener('change', (event) => {
+                const target = event.target;
+                const hasEditableValue = target instanceof HTMLInputElement && !/^(button|submit|reset|checkbox|radio|range)$/i.test(target.type);
+                if (hasEditableValue || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) playUiSound('confirm');
+            });
+            function navigateTo(url) {
+                if (document.body.classList.contains('page-leaving-right') || document.body.classList.contains('page-leaving-left')) return;
+                const destination = new URL(url, window.location.href);
+                playUiSound('transition');
+                if (reducedMotion.matches) {
+                    window.location.assign(destination.href);
+                    return;
+                }
+                const isIndexPage = window.location.pathname.toLowerCase().endsWith('/index.html');
+                const isIndexDestination = destination.pathname.toLowerCase().endsWith('/index.html');
+                const direction = isIndexPage && !isIndexDestination ? 'right' : isIndexDestination ? 'left' : 'right';
+                localStorage.setItem('casa-page-transition', `${direction}:${Date.now()}`);
+                document.documentElement.removeAttribute('data-page-enter');
+                document.body.classList.add(`page-leaving-${direction}`);
+                window.setTimeout(() => window.location.assign(destination.href), duration);
+            }
+            window.navigateTo = navigateTo;
+            window.navigateBack = (event) => {
+                event.preventDefault();
+                playUiSound('transition');
+                if (reducedMotion.matches) {
+                    window.history.back();
+                    return;
+                }
+                if (document.body.classList.contains('page-leaving-right') || document.body.classList.contains('page-leaving-left')) return;
+                localStorage.setItem('casa-page-transition', `left:${Date.now()}`);
+                document.documentElement.removeAttribute('data-page-enter');
+                document.body.classList.add('page-leaving-left');
+                window.setTimeout(() => window.history.back(), duration);
+            };
+            document.addEventListener('click', (event) => {
+                const clicked = event.target instanceof Element ? event.target : null;
+                const link = clicked ? clicked.closest('a[href]') : null;
+                if (!link || event.defaultPrevented || link.hasAttribute('download') || (link.target && link.target !== '_self') ||
+                    event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                const destination = new URL(link.href, window.location.href);
+                if (destination.protocol !== window.location.protocol ||
+                    (destination.protocol !== 'file:' && destination.origin !== window.location.origin) ||
+                    (destination.pathname === window.location.pathname && destination.search === window.location.search)) return;
+                event.preventDefault();
+                navigateTo(destination.href);
+            });
+        })();
+    </script>
+</body>
+</html>

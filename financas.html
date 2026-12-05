@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Finanças da Casa</title>
+    <script>
+        const documentRoot = document.documentElement;
+        documentRoot.dataset.theme = localStorage.getItem('casa-theme') === 'dark' ? 'dark' : 'light';
+        const savedPageTransition = localStorage.getItem('casa-page-transition');
+        if (savedPageTransition) {
+            const [direction, timestamp] = savedPageTransition.split(':');
+            if ((direction === 'left' || direction === 'right') && Date.now() - Number(timestamp) < 3000) {
+                documentRoot.dataset.pageEnter = direction;
+            }
+            localStorage.removeItem('casa-page-transition');
+        }
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --bg-color: #121212;
+            --surface-color: #1e1e1e;
+            --primary-color: #cf6679;
+            --secondary-color: #03dac6;
+            --text-color: #e1e1e1;
+            --text-muted: #888;
+            --error-color: #cf6679;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-tap-highlight-color: transparent; }
+        body { background: var(--bg-color); color: var(--text-color); padding-bottom: 90px; }
+        header { background: var(--surface-color); padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 6px rgba(0,0,0,.3); position: sticky; top: 0; z-index: 10; }
+        header h1 { font-size: 1.2rem; color: var(--primary-color); text-align: center; flex-grow: 1; display: flex; flex-direction: column; }
+        .house-subtitle { font-size: .75rem; color: var(--text-muted); margin-top: 2px; }
+        .header-btn { background: none; border: none; color: var(--text-color); font-size: 1.2rem; cursor: pointer; padding: 5px; }
+        .header-btn:hover { color: var(--primary-color); }
+        .container { padding: 18px 15px; max-width: 650px; margin: 0 auto; }
+        .intro { color: var(--text-muted); margin: 0 2px 18px; line-height: 1.5; }
+        .budget-list { display: flex; flex-direction: column; gap: 16px; }
+        .budget-card { background: var(--surface-color); border-radius: 14px; padding: 17px; border-left: 4px solid var(--primary-color); box-shadow: 0 2px 6px rgba(0,0,0,.2); animation: appear .25s ease-out; }
+        .card-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+        .card-toggle { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; border: 0; background: none; color: var(--text-color); text-align: left; cursor: pointer; }
+        .card-toggle > i { flex: 0 0 16px; color: var(--primary-color); }
+        .card-heading h2 { flex: 1; min-width: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
+        .budget-card.collapsed .card-heading { margin-bottom: 8px; }
+        .card-actions { display: flex; gap: 5px; flex-shrink: 0; }
+        .icon-btn { background: none; border: 0; color: var(--text-muted); font-size: 1rem; padding: 7px; cursor: pointer; }
+        .icon-btn.edit:hover { color: var(--secondary-color); }
+        .card-toggle { width: 100%; }
+        .compact-summary { color: var(--text-muted); font-size: .82rem; line-height: 1.5; margin: -7px 0 0 26px; }
+        .compact-summary.negative { color: #ff9aa9; }
+        .budget-card:not(.collapsed) .compact-summary { display: none; }
+        .section-title { color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; font-size: .72rem; font-weight: 700; margin: 14px 0 7px; }
+        .entry-list { list-style: none; display: flex; flex-direction: column; gap: 7px; }
+        .entry { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; font-size: .92rem; }
+        .entry-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+        .entry-detail { display: block; color: var(--text-muted); font-size: .78rem; margin-top: 2px; }
+        .entry-value { white-space: nowrap; font-weight: 600; }
+        .entry.most-expensive { background: rgba(255, 193, 7, .12); border-left: 3px solid #ffc107; border-radius: 7px; padding: 8px; }
+        .entry.most-expensive .entry-value { color: #ffd54f; }
+        .most-expensive-badge { display: inline-block; margin-top: 5px; padding: 2px 6px; border-radius: 10px; background: rgba(255, 193, 7, .18); color: #ffd54f; font-size: .68rem; font-weight: 700; }
+        .row-drag-handle { border: 0; background: transparent; color: var(--text-muted); padding: 2px 4px; cursor: grab; touch-action: none; }
+        .row-drag-handle:active { color: var(--primary-color); cursor: grabbing; }
+        .expense-row.dragging { opacity: .4; pointer-events: none; }
+        .negative-warning { display: flex; align-items: flex-start; gap: 9px; margin-top: 15px; padding: 11px 12px; border: 1px solid rgba(207, 102, 121, .55); border-radius: 9px; background: rgba(207, 102, 121, .13); color: #ff9aa9; font-size: .88rem; line-height: 1.4; }
+        .negative-warning i { margin-top: 2px; }
+        .summary { border-top: 1px solid #383838; margin-top: 16px; padding-top: 12px; display: grid; gap: 9px; }
+        .summary-row { display: flex; justify-content: space-between; gap: 12px; font-size: .94rem; }
+        .summary-row strong { text-align: right; }
+        .summary-row.remaining { color: var(--secondary-color); font-size: 1.04rem; }
+        .summary-row.remaining.negative { color: var(--error-color); }
+        .empty-state { color: var(--text-muted); text-align: center; padding: 42px 18px; background: var(--surface-color); border-radius: 14px; line-height: 1.6; }
+        .empty-state i { font-size: 2rem; color: var(--primary-color); margin-bottom: 12px; }
+        .bottom-bar { position: fixed; bottom: 0; left: 0; right: 0; padding: 15px; background: linear-gradient(transparent, rgba(18,18,18,.95) 35%); display: flex; justify-content: center; pointer-events: none; }
+        .fab { pointer-events: auto; background: var(--primary-color); color: #000; border: 0; border-radius: 30px; padding: 14px 23px; font-size: 1rem; font-weight: 700; box-shadow: 0 4px 10px rgba(207,102,121,.35); cursor: pointer; display: flex; align-items: center; gap: 9px; }
+        .budget-dialog { width: min(580px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 20px; border: 1px solid #484848; border-radius: 16px; background: var(--surface-color); color: var(--text-color); overflow-y: auto; }
+        .budget-dialog::backdrop { background: rgba(0,0,0,.75); }
+        .budget-form { display: flex; flex-direction: column; gap: 12px; }
+        .dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--primary-color); font-size: 1.2rem; font-weight: 700; }
+        .dialog-close { border: 0; background: none; color: var(--text-muted); font-size: 1.25rem; padding: 5px; cursor: pointer; }
+        .budget-form label { display: block; margin: 8px 0 5px; color: var(--text-muted); font-size: .85rem; }
+        .budget-form input { width: 100%; min-width: 0; min-height: 44px; padding: 10px; border: 2px solid #777; border-radius: 8px; background: #121212; color: var(--text-color); font-size: .95rem; }
+        .budget-form input::placeholder { color: #aaa; opacity: 1; }
+        .budget-form input:focus { border-color: var(--secondary-color); outline: 2px solid rgba(3,218,198,.2); }
+        .form-section { text-align: left; margin-top: 14px; }
+        .form-section h3 { font-size: .9rem; color: var(--secondary-color); margin-bottom: 8px; }
+        .form-row { display: grid; grid-template-columns: minmax(0, 1fr) 95px 32px; gap: 6px; margin-bottom: 8px; }
+        .form-row.expense-row { grid-template-columns: minmax(0, 1fr) 55px 90px 28px 28px; }
+        .form-labels { display: grid; gap: 6px; margin-bottom: 4px; color: var(--text-muted); font-size: .68rem; text-align: center; }
+        .income-labels { grid-template-columns: minmax(0, 1fr) 95px 32px; }
+        .expense-labels { grid-template-columns: minmax(0, 1fr) 55px 90px 28px 28px; }
+        .form-row input { min-height: 42px; padding: 8px 7px; font-size: .85rem; }
+        .remove-row { border: 0; background: none; color: var(--text-muted); cursor: pointer; font-size: .95rem; }
+        .add-row { background: none; border: 1px dashed #888; border-radius: 7px; color: var(--text-color); padding: 9px; width: 100%; cursor: pointer; font-size: .82rem; }
+        .add-row:hover { border-color: var(--secondary-color); color: var(--secondary-color); }
+        .form-error { color: #ff9aa9; font-size: .88rem; line-height: 1.4; }
+        .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 5px; }
+        .dialog-actions button { min-height: 42px; border: 0; border-radius: 8px; padding: 9px 14px; font-size: .9rem; font-weight: 700; cursor: pointer; }
+        .dialog-cancel { background: #383838; color: var(--text-color); }
+        .dialog-save { background: var(--primary-color); color: #111; }
+        .dialog-save:disabled { opacity: .65; cursor: wait; }
+        .dialog-delete { margin-right: auto; background: transparent; color: #ff9aa9; border: 1px solid rgba(207,102,121,.6) !important; }
+        @keyframes appear { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        @media (max-width: 390px) {
+            .form-row, .income-labels { grid-template-columns: minmax(0, 1fr) 90px 28px; }
+            .form-row.expense-row, .expense-labels { grid-template-columns: minmax(0, 1fr) 42px 75px 22px 22px; }
+            .form-labels { font-size: .62rem; }
+            .budget-dialog { padding: 15px; }
+        }
+
+        :root {
+            color-scheme: dark;
+            --bg-color: #0b1020;
+            --surface-color: #151d31;
+            --primary-color: #fb7185;
+            --secondary-color: #5eead4;
+            --text-color: #f1f5f9;
+            --text-muted: #9aa8bd;
+            --error-color: #fb7185;
+        }
+        body {
+            background:
+                radial-gradient(850px 540px at 5% -10%, rgba(139,92,246,.14), transparent 62%),
+                radial-gradient(700px 500px at 100% 100%, rgba(45,212,191,.06), transparent 65%),
+                var(--bg-color);
+        }
+        header {
+            background: rgba(13,19,34,.86);
+            border-bottom: 1px solid rgba(148,163,184,.14);
+            box-shadow: 0 12px 36px rgba(0,0,0,.24);
+            backdrop-filter: blur(18px);
+        }
+        .house-subtitle { letter-spacing: .035em; }
+        .header-btn {
+            width: 42px;
+            height: 42px;
+            border: 1px solid rgba(148,163,184,.12);
+            border-radius: 14px;
+            background: rgba(255,255,255,.035);
+        }
+        .header-btn:hover { background: rgba(251,113,133,.1); }
+        .container { max-width: 760px; padding: 22px 18px 110px; }
+        .intro { color: #aab8cc; margin-bottom: 20px; }
+        .budget-list { gap: 14px; }
+        .budget-card {
+            background: linear-gradient(145deg, rgba(27,36,58,.96), rgba(17,24,41,.96));
+            border: 1px solid rgba(148,163,184,.15);
+            border-left: 3px solid var(--primary-color);
+            border-radius: 19px;
+            box-shadow: 0 12px 30px rgba(0,0,0,.22), inset 0 1px rgba(255,255,255,.035);
+        }
+        .budget-card.collapsed { padding-top: 14px; padding-bottom: 14px; }
+        .card-toggle > i { color: var(--primary-color); }
+        .card-heading h2 { font-size: 1.08rem; }
+        .compact-summary { color: #b2bfd2; margin-top: 0; }
+        .compact-summary.negative { color: #ff9aa9; }
+        .entry.most-expensive { background: rgba(251,191,36,.1); border-left-color: #fbbf24; }
+        .entry.most-expensive .entry-value, .most-expensive-badge { color: #fcd34d; }
+        .most-expensive-badge { background: rgba(251,191,36,.14); }
+        .budget-dialog {
+            background: linear-gradient(150deg,#1a2440,#121a2d);
+            border-color: rgba(148,163,184,.22);
+            box-shadow: 0 24px 70px rgba(0,0,0,.5);
+        }
+        .dialog-heading { color: #fda4af; }
+        .budget-form input { background: rgba(8,13,25,.84); border-color: rgba(148,163,184,.38); }
+        .budget-form input:focus { border-color: var(--secondary-color); }
+        .add-row { border-color: rgba(148,163,184,.35); border-radius: 10px; }
+        .dialog-save { background: linear-gradient(135deg,#fda4af,#fb7185); }
+        .fab { background: linear-gradient(135deg,#fda4af,#fb7185); box-shadow: 0 10px 26px rgba(251,113,133,.25); }
+        .fab:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgba(251,113,133,.34); }
+        .empty-state { background: linear-gradient(145deg,rgba(27,36,58,.9),rgba(17,24,41,.96)); border: 1px solid rgba(148,163,184,.14); }
+        button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--secondary-color); outline-offset: 3px; }
+        @media (max-width: 520px) {
+            .container { padding: 16px 14px 105px; }
+            .budget-card { border-radius: 16px; padding: 14px; }
+            header { padding: 12px 14px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: .01ms !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
+        }
+
+        :root {
+            color-scheme: light;
+            --bg-color: #f4f6fb;
+            --surface-color: #ffffff;
+            --primary-color: #c94f66;
+            --secondary-color: #16877d;
+            --text-color: #20283a;
+            --text-muted: #68758a;
+            --error-color: #c94f66;
+        }
+        body { background: radial-gradient(800px 440px at 10% -15%, #e8eaff, transparent 70%), #f4f6fb; }
+        header { background: rgba(255,255,255,.94); border-bottom: 1px solid #e6e9f0; box-shadow: 0 5px 18px rgba(32,40,58,.06); backdrop-filter: blur(14px); }
+        header h1 { color: #6554a4; }
+        .house-subtitle { color: #78849a; }
+        .header-btn { color: #48546a; background: #f5f6fa; border: 1px solid #e7eaf1; border-radius: 14px; }
+        .header-btn:hover { color: #6554a4; background: #eeecf8; }
+        .budget-card { background: #fff; border-color: #e5e8f0; box-shadow: 0 7px 20px rgba(32,40,58,.06); }
+        .budget-card.collapsed { background: #fff; }
+        .card-toggle { color: #273149; }
+        .card-toggle > i { color: #6554a4; }
+        .compact-summary { color: #68758a; }
+        .compact-summary.negative { color: #b53f57; }
+        .entry.most-expensive { background: #fff8e8; border-left-color: #d69a2d; }
+        .entry.most-expensive .entry-value, .most-expensive-badge { color: #9a650c; }
+        .most-expensive-badge { background: #fff0c9; }
+        .negative-warning { color: #a94054; background: #fff0f2; border-color: #f0cbd2; }
+        .summary { border-color: #e6e9f0; }
+        .summary-row.remaining { color: #16766e; }
+        .summary-row.remaining.negative { color: #b53f57; }
+        .budget-dialog { color: #20283a; background: #fff; border-color: #e2e6ee; box-shadow: 0 18px 48px rgba(32,40,58,.16); }
+        .budget-dialog::backdrop { background: rgba(32,40,58,.32); }
+        .dialog-heading { color: #6554a4; }
+        .budget-form label { color: #68758a; }
+        .budget-form input { color: #20283a; background: #f8f9fc; border-color: #d5dae5; }
+        .budget-form input::placeholder { color: #8490a3; }
+        .form-labels { color: #68758a; }
+        .row-drag-handle, .remove-row { color: #718096; }
+        .row-drag-handle:active, .remove-row:hover { color: #6554a4; }
+        .add-row { color: #4a5870; border-color: #cbd2df; background: #fafbfc; }
+        .add-row:hover { color: #51418f; border-color: #9c91c5; background: #f5f3fb; }
+        .dialog-cancel { color: #3e4a60; background: #eef1f6; }
+        .dialog-save { color: #fff; background: #c94f66; }
+        .dialog-delete { color: #b53f57; border-color: #e9bdc6 !important; }
+        .fab { color: #fff; background: #c94f66; box-shadow: 0 6px 16px rgba(201,79,102,.18); }
+        .fab:hover { background: #b7435a; box-shadow: 0 8px 20px rgba(201,79,102,.23); }
+        .empty-state { color: #68758a; background: #fff; border-color: #e5e8f0; box-shadow: 0 7px 20px rgba(32,40,58,.05); }
+        .empty-state i { color: #c94f66; }
+        @media (max-width: 520px) {
+            .budget-card { box-shadow: 0 4px 14px rgba(32,40,58,.05); }
+        }
+        .theme-toggle { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 42px; width: 42px; height: 42px; border: 1px solid #e7eaf1; border-radius: 14px; background: #f5f6fa; color: #48546a; cursor: pointer; font-size: 1rem; }
+        .theme-toggle:hover { color: #6554a4; background: #eeecf8; }
+        html[data-theme="dark"] {
+            color-scheme: dark;
+            --bg-color: #0b1020;
+            --surface-color: #151d31;
+            --primary-color: #fb7185;
+            --secondary-color: #5eead4;
+            --text-color: #f1f5f9;
+            --text-muted: #9aa8bd;
+            --error-color: #fb7185;
+        }
+        html[data-theme="dark"] body { background: radial-gradient(850px 540px at 5% -10%,rgba(139,92,246,.14),transparent 62%),radial-gradient(700px 500px at 100% 100%,rgba(45,212,191,.06),transparent 65%),var(--bg-color); }
+        html[data-theme="dark"] header { background: rgba(13,19,34,.9); border-color: rgba(148,163,184,.14); box-shadow: 0 12px 36px rgba(0,0,0,.24); }
+        html[data-theme="dark"] header h1 { color: #fda4af; }
+        html[data-theme="dark"] .house-subtitle { color: #9aa8bd; }
+        html[data-theme="dark"] .header-btn, html[data-theme="dark"] .theme-toggle { color: #f1f5f9; background: rgba(255,255,255,.035); border-color: rgba(148,163,184,.18); }
+        html[data-theme="dark"] .header-btn:hover, html[data-theme="dark"] .theme-toggle:hover { color: #fda4af; background: rgba(251,113,133,.1); }
+        html[data-theme="dark"] .intro { color: #aab8cc; }
+        html[data-theme="dark"] .budget-card { color: #f1f5f9; background: linear-gradient(145deg,rgba(27,36,58,.96),rgba(17,24,41,.96)); border-color: rgba(148,163,184,.15); border-left-color: #fb7185; box-shadow: 0 12px 30px rgba(0,0,0,.22),inset 0 1px rgba(255,255,255,.035); }
+        html[data-theme="dark"] .card-toggle { color: #f1f5f9; }
+        html[data-theme="dark"] .card-toggle > i { color: #fb7185; }
+        html[data-theme="dark"] .compact-summary { color: #b2bfd2; }
+        html[data-theme="dark"] .compact-summary.negative { color: #ff9aa9; }
+        html[data-theme="dark"] .entry.most-expensive { background: rgba(251,191,36,.1); border-left-color: #fbbf24; }
+        html[data-theme="dark"] .entry.most-expensive .entry-value, html[data-theme="dark"] .most-expensive-badge { color: #fcd34d; }
+        html[data-theme="dark"] .most-expensive-badge { background: rgba(251,191,36,.14); }
+        html[data-theme="dark"] .negative-warning { color: #ff9aa9; background: rgba(251,113,133,.13); border-color: rgba(251,113,133,.55); }
+        html[data-theme="dark"] .summary { border-color: rgba(148,163,184,.2); }
+        html[data-theme="dark"] .summary-row.remaining { color: #5eead4; }
+        html[data-theme="dark"] .summary-row.remaining.negative { color: #fb7185; }
+        html[data-theme="dark"] .budget-dialog { color: #f1f5f9; background: linear-gradient(150deg,#1a2440,#121a2d); border-color: rgba(148,163,184,.22); box-shadow: 0 24px 70px rgba(0,0,0,.5); }
+        html[data-theme="dark"] .budget-dialog::backdrop { background: rgba(0,0,0,.75); }
+        html[data-theme="dark"] .dialog-heading { color: #fda4af; }
+        html[data-theme="dark"] .budget-form label, html[data-theme="dark"] .form-labels { color: #9aa8bd; }
+        html[data-theme="dark"] .budget-form input { color: #f1f5f9; background: rgba(8,13,25,.84); border-color: rgba(148,163,184,.38); }
+        html[data-theme="dark"] .budget-form input::placeholder { color: #9aa8bd; }
+        html[data-theme="dark"] .row-drag-handle, html[data-theme="dark"] .remove-row { color: #9aa8bd; }
+        html[data-theme="dark"] .add-row { color: #f1f5f9; border-color: rgba(148,163,184,.35); background: transparent; }
+        html[data-theme="dark"] .add-row:hover { color: #5eead4; border-color: #5eead4; background: rgba(94,234,212,.08); }
+        html[data-theme="dark"] .dialog-cancel { color: #f1f5f9; background: #26334c; }
+        html[data-theme="dark"] .dialog-save { color: #111827; background: linear-gradient(135deg,#fda4af,#fb7185); }
+        html[data-theme="dark"] .dialog-delete { color: #ff9aa9; border-color: rgba(251,113,133,.6) !important; }
+        html[data-theme="dark"] .fab { color: #111827; background: linear-gradient(135deg,#fda4af,#fb7185); box-shadow: 0 10px 26px rgba(251,113,133,.25); }
+        html[data-theme="dark"] .empty-state { color: #9aa8bd; background: linear-gradient(145deg,rgba(27,36,58,.9),rgba(17,24,41,.96)); border-color: rgba(148,163,184,.14); }
+        html { overflow-x: hidden; background: var(--bg-color); }
+        body { animation: casa-page-enter 220ms ease-out both; }
+        body.page-leaving-right { animation: casa-page-leave-right 260ms cubic-bezier(.55,.06,.68,.19) forwards; pointer-events: none; }
+        body.page-leaving-left { animation: casa-page-leave-left 260ms cubic-bezier(.55,.06,.68,.19) forwards; pointer-events: none; }
+        html[data-page-enter="right"] body { animation: casa-page-enter-right 260ms cubic-bezier(.22,.61,.36,1) both; }
+        html[data-page-enter="left"] body { animation: casa-page-enter-left 260ms cubic-bezier(.22,.61,.36,1) both; }
+        @keyframes casa-page-enter { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes casa-page-enter-right { from { opacity: .9; transform: translateX(100vw); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes casa-page-enter-left { from { opacity: .9; transform: translateX(-100vw); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes casa-page-leave-right { to { opacity: .9; transform: translateX(100vw); } }
+        @keyframes casa-page-leave-left { to { opacity: .9; transform: translateX(-100vw); } }
+        @media (prefers-reduced-motion: reduce) { body, body.page-leaving-right, body.page-leaving-left { animation: none !important; } }
+        .swal2-container.swal2-backdrop-show { background: rgba(22,31,51,.42) !important; backdrop-filter: blur(7px); }
+        .swal2-popup { width: min(30rem, calc(100vw - 28px)) !important; padding: 1.7rem !important; border: 1px solid rgba(101,84,164,.16) !important; border-radius: 24px !important; background: linear-gradient(90deg,var(--primary-color),var(--secondary-color)) top/100% 3px no-repeat, linear-gradient(155deg,#fff,#f8f9fd) !important; color: var(--text-color) !important; box-shadow: 0 28px 80px rgba(32,40,58,.22) !important; }
+        .swal2-title { margin: 0 0 .45rem !important; padding: 0 !important; color: var(--text-color) !important; font-size: clamp(1.35rem,4vw,1.7rem) !important; font-weight: 750 !important; letter-spacing: -.03em !important; }
+        .swal2-html-container { margin: .55rem 0 0 !important; color: var(--text-muted) !important; font-size: .96rem !important; line-height: 1.55 !important; }
+        .swal2-input, .swal2-textarea, .swal2-select { width: 100% !important; max-width: 100% !important; margin: .75rem 0 0 !important; border: 1px solid #dfe3ec !important; border-radius: 13px !important; background: #f7f8fc !important; color: var(--text-color) !important; box-shadow: none !important; font-size: .97rem !important; }
+        .swal2-input { height: 48px !important; padding: 0 14px !important; }
+        .swal2-textarea { min-height: 104px !important; padding: 12px 14px !important; }
+        .swal2-input::placeholder, .swal2-textarea::placeholder { color: #8993a5 !important; }
+        .swal2-input:focus, .swal2-textarea:focus, .swal2-select:focus { border-color: var(--primary-color) !important; box-shadow: 0 0 0 4px color-mix(in srgb,var(--primary-color) 14%,transparent) !important; }
+        .swal2-validation-message { margin: .85rem auto 0 !important; border-radius: 12px !important; background: rgba(201,79,102,.1) !important; color: var(--error-color) !important; }
+        .swal2-actions { width: 100%; margin: 1.35rem auto 0 !important; gap: .65rem !important; }
+        .swal2-styled { min-height: 44px !important; margin: 0 !important; padding: .75rem 1.15rem !important; border-radius: 12px !important; font-size: .92rem !important; font-weight: 700 !important; box-shadow: 0 5px 14px rgba(32,40,58,.12) !important; transition: transform .16s ease,filter .16s ease !important; }
+        .swal2-styled:hover { transform: translateY(-1px); filter: brightness(1.04); }
+        .swal2-styled:focus { box-shadow: 0 0 0 3px rgba(101,84,164,.18) !important; }
+        .swal2-styled.swal2-cancel { border: 1px solid #e0e4ed !important; background: #f0f2f7 !important; color: #566176 !important; }
+        .swal2-close { width: 34px !important; height: 34px !important; border-radius: 10px !important; color: var(--text-muted) !important; font-size: 1.5rem !important; }
+        .swal2-close:hover { background: #f1f2f7 !important; color: var(--text-color) !important; }
+        .swal2-icon { margin: .3rem auto .7rem !important; }
+        .swal2-toast { border: 1px solid rgba(101,84,164,.14) !important; border-radius: 16px !important; box-shadow: 0 18px 48px rgba(27,35,55,.2) !important; }
+        html[data-theme="dark"] .swal2-container.swal2-backdrop-show { background: rgba(3,8,18,.68) !important; }
+        html[data-theme="dark"] .swal2-popup { border-color: rgba(148,163,184,.18) !important; background: linear-gradient(90deg,var(--primary-color),var(--secondary-color)) top/100% 3px no-repeat, linear-gradient(155deg,#1d2841,#111827) !important; color: #f1f5f9 !important; box-shadow: 0 30px 90px rgba(0,0,0,.5) !important; }
+        html[data-theme="dark"] .swal2-title { color: #f1f5f9 !important; }
+        html[data-theme="dark"] .swal2-html-container { color: #aab7ca !important; }
+        html[data-theme="dark"] .swal2-input, html[data-theme="dark"] .swal2-textarea, html[data-theme="dark"] .swal2-select { border-color: rgba(148,163,184,.28) !important; background: rgba(8,13,25,.75) !important; color: #f1f5f9 !important; }
+        html[data-theme="dark"] .swal2-input::placeholder, html[data-theme="dark"] .swal2-textarea::placeholder { color: #8998ae !important; }
+        html[data-theme="dark"] .swal2-styled.swal2-cancel { border-color: rgba(148,163,184,.2) !important; background: #26334c !important; color: #e2e8f0 !important; }
+        html[data-theme="dark"] .swal2-close:hover { background: rgba(255,255,255,.08) !important; color: #f1f5f9 !important; }
+        html[data-theme="dark"] .swal2-toast { border-color: rgba(148,163,184,.18) !important; background: linear-gradient(155deg,#1d2841,#111827) !important; color: #f1f5f9 !important; }
+        @media (max-width: 520px) { .swal2-popup { padding: 1.5rem 1.15rem !important; border-radius: 20px !important; } .swal2-actions { gap: .5rem !important; } .swal2-styled { flex: 1; padding-right: .8rem !important; padding-left: .8rem !important; } }
+    </style>
+</head>
+<body>
+    <header>
+        <button class="header-btn" onclick="navigateTo('index.html')" aria-label="Voltar"><i class="fas fa-arrow-left"></i></button>
+        <h1><span><i class="fas fa-wallet"></i> Finanças</span><span class="house-subtitle" id="house-name-display">Carregando...</span></h1>
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Ativar tema escuro"><i class="fas fa-moon"></i></button>
+    </header>
+    <main class="container">
+        <p class="intro">Organize o dinheiro disponível e acompanhe quanto vai gastar e quanto sobra em cada plano.</p>
+        <div id="budget-list" class="budget-list"></div>
+    </main>
+    <div class="bottom-bar"><button id="btn-add" class="fab"><i class="fas fa-plus"></i> Nova despesa</button></div>
+    <dialog id="budget-dialog" class="budget-dialog">
+        <form id="budget-form" class="budget-form">
+            <div class="dialog-heading">
+                <span id="budget-form-heading">Nova despesa</span>
+                <button type="button" class="dialog-close" id="close-budget-dialog" aria-label="Fechar"><i class="fas fa-times"></i></button>
+            </div>
+            <div>
+                <label for="budget-name">Nome da despesa</label>
+                <input id="budget-name" type="text" maxlength="70" placeholder="Ex.: Passeio de domingo" required>
+            </div>
+            <section class="form-section">
+                <h3>De onde vem o dinheiro?</h3>
+                <div class="form-labels income-labels"><span>Origem do dinheiro</span><span>Valor (R$)</span><span></span></div>
+                <div id="income-rows"></div>
+                <button type="button" class="add-row" id="add-income"><i class="fas fa-plus"></i> Adicionar fonte</button>
+            </section>
+            <section class="form-section">
+                <h3>O que vai comprar/gastar?</h3>
+                <div class="form-labels expense-labels"><span>Nome do item</span><span>Qtd.</span><span>Valor unitário (R$)</span><span></span><span></span></div>
+                <div id="expense-rows"></div>
+                <button type="button" class="add-row" id="add-expense"><i class="fas fa-plus"></i> Adicionar item</button>
+            </section>
+            <div id="budget-form-error" class="form-error" role="alert" hidden></div>
+            <div class="dialog-actions">
+                <button type="button" class="dialog-delete" id="delete-budget-from-form" hidden><i class="fas fa-trash"></i> Excluir card</button>
+                <button type="button" class="dialog-cancel" id="cancel-budget-dialog">Cancelar</button>
+                <button type="submit" class="dialog-save" id="save-budget">Criar card</button>
+            </div>
+        </form>
+    </dialog>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getDatabase, ref, onValue, push, update, remove } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyAI-dHKJYJVOHknaQCWaNsKlRiLTmdWNTg",
+            authDomain: "lista-de-compras-e744f.firebaseapp.com",
+            databaseURL: "https://lista-de-compras-e744f-default-rtdb.firebaseio.com",
+            projectId: "lista-de-compras-e744f",
+            storageBucket: "lista-de-compras-e744f.firebasestorage.app",
+            messagingSenderId: "839320575020",
+            appId: "1:839320575020:web:b58a4470506688a1418589",
+            measurementId: "G-G17ZN6YWGZ"
+        };
+        const db = getDatabase(initializeApp(firebaseConfig));
+        const currentHouseCode = localStorage.getItem('houseCode');
+        const userName = localStorage.getItem('userName');
+        let budgets = {};
+        const openCardsStorageKey = `financas_cards_abertos_${currentHouseCode || 'sem-casa'}`;
+        let openCardStates = {};
+
+        try {
+            const savedOpenCards = localStorage.getItem(openCardsStorageKey);
+            if (savedOpenCards) {
+                const parsed = JSON.parse(savedOpenCards);
+                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) openCardStates = parsed;
+            }
+        } catch (error) {
+            console.error('Não foi possível carregar quais cards estavam abertos:', error);
+        }
+
+        if (!currentHouseCode || !userName) {
+            navigateTo('index.html');
+        }
+
+        const money = (cents) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        const toCents = (value) => Math.round(value * 100);
+
+        function escapePath(path) {
+            const basePath = `casas/${currentHouseCode}`;
+            return path ? `${basePath}/${path}` : basePath;
+        }
+
+        function saveOpenCardStates() {
+            try {
+                localStorage.setItem(openCardsStorageKey, JSON.stringify(openCardStates));
+            } catch (error) {
+                console.error('Não foi possível salvar o estado dos cards:', error);
+                Swal.fire('Aviso', 'Não foi possível salvar quais cards estão abertos neste navegador.', 'warning');
+            }
+        }
+
+        if (currentHouseCode && userName) {
+        onValue(ref(db, escapePath('')), (snapshot) => {
+            if (!snapshot.exists()) {
+                localStorage.removeItem('houseCode');
+                navigateTo('index.html');
+                return;
+            }
+            const house = snapshot.val();
+            if (!house.membros || !house.membros[userName]) {
+                localStorage.removeItem('houseCode');
+                navigateTo('index.html');
+                return;
+            }
+            document.getElementById('house-name-display').textContent = `${house.nome} (Cód: ${currentHouseCode})`;
+        }, (error) => {
+            console.error('Erro ao carregar a casa:', error);
+            Swal.fire('Erro', 'Não foi possível carregar os dados da casa.', 'error');
+        });
+
+        onValue(ref(db, escapePath('financas')), (snapshot) => {
+            budgets = snapshot.val() || {};
+            renderBudgets();
+        }, (error) => {
+            console.error('Erro ao carregar finanças:', error);
+            Swal.fire('Erro', 'Não foi possível carregar as finanças.', 'error');
+        });
+        }
+
+        function makeEntry(name, detail, value, options = {}) {
+            const li = document.createElement('li');
+            li.className = 'entry';
+            if (options.mostExpensive) li.classList.add('most-expensive');
+            const description = document.createElement('span');
+            description.className = 'entry-name';
+            description.textContent = name;
+            if (detail) {
+                const hint = document.createElement('span');
+                hint.className = 'entry-detail';
+                hint.textContent = detail;
+                description.appendChild(hint);
+            }
+            if (options.mostExpensive) {
+                const badge = document.createElement('span');
+                badge.className = 'most-expensive-badge';
+                badge.textContent = 'Item mais caro';
+                description.appendChild(badge);
+            }
+            const amount = document.createElement('span');
+            amount.className = 'entry-value';
+            amount.textContent = money(value);
+            li.append(description, amount);
+            return li;
+        }
+
+        function renderBudgets() {
+            const list = document.getElementById('budget-list');
+            list.replaceChildren();
+            const entries = Object.entries(budgets);
+            if (!entries.length) {
+                const empty = document.createElement('div');
+                empty.className = 'empty-state';
+                const icon = document.createElement('i');
+                icon.className = 'fas fa-coins';
+                const text = document.createElement('p');
+                text.textContent = 'Ainda não há despesas cadastradas. Toque em “Nova despesa” para criar seu primeiro card.';
+                empty.append(icon, text);
+                list.appendChild(empty);
+                return;
+            }
+
+            entries.forEach(([key, budget]) => {
+                const sources = Array.isArray(budget.fontes) ? budget.fontes : [];
+                const items = Array.isArray(budget.itens) ? budget.itens : [];
+                const totalIncome = sources.reduce((total, source) => total + toCents(Number(source.valor) || 0), 0);
+                const expenseEntries = items.map((item, index) => {
+                    const quantity = Math.max(1, Number(item.quantidade) || 1);
+                    const unitCents = toCents(Number(item.valorUnitario) || 0);
+                    return { item, index, quantity, unitCents, lineTotal: unitCents * quantity };
+                });
+                const totalExpense = expenseEntries.reduce((total, entry) => total + entry.lineTotal, 0);
+                const mostExpensiveIndex = expenseEntries.reduce((highest, entry) => {
+                    if (highest === -1 || entry.lineTotal > expenseEntries[highest].lineTotal) return entry.index;
+                    return highest;
+                }, -1);
+                const remaining = totalIncome - totalExpense;
+
+                const card = document.createElement('article');
+                card.className = 'budget-card';
+                const heading = document.createElement('div');
+                heading.className = 'card-heading';
+                const title = document.createElement('h2');
+                const titleText = budget.nome || 'Despesa sem nome';
+                const expanded = openCardStates[key] === true;
+                const toggle = document.createElement('button');
+                toggle.type = 'button';
+                toggle.className = 'card-toggle';
+                toggle.setAttribute('aria-expanded', String(expanded));
+                toggle.setAttribute('aria-label', `${expanded ? 'Fechar' : 'Abrir'} card ${titleText}`);
+                const toggleIcon = document.createElement('i');
+                toggleIcon.className = `fas ${expanded ? 'fa-chevron-down' : 'fa-chevron-right'}`;
+                toggle.append(toggleIcon, document.createTextNode(titleText));
+                title.appendChild(toggle);
+                const actions = document.createElement('div');
+                actions.className = 'card-actions';
+                const edit = document.createElement('button');
+                edit.className = 'icon-btn edit';
+                edit.setAttribute('aria-label', 'Editar despesa');
+                edit.innerHTML = '<i class="fas fa-pen"></i>';
+                edit.addEventListener('click', () => openBudgetForm(key, budget));
+                actions.append(edit);
+                heading.append(title, actions);
+
+                const compactSummary = document.createElement('p');
+                compactSummary.className = `compact-summary${remaining < 0 ? ' negative' : ''}`;
+                compactSummary.textContent = `Disponível: ${money(totalIncome)} | Gasto: ${money(totalExpense)} | Sobra: ${money(remaining)}`;
+
+                const details = document.createElement('div');
+                details.className = 'budget-details';
+                details.hidden = !expanded;
+                card.classList.toggle('collapsed', !expanded);
+                toggle.addEventListener('click', () => {
+                    const nextExpanded = details.hidden;
+                    details.hidden = !nextExpanded;
+                    card.classList.toggle('collapsed', !nextExpanded);
+                    toggleIcon.className = `fas ${nextExpanded ? 'fa-chevron-down' : 'fa-chevron-right'}`;
+                    toggle.setAttribute('aria-expanded', String(nextExpanded));
+                    toggle.setAttribute('aria-label', `${nextExpanded ? 'Fechar' : 'Abrir'} card ${titleText}`);
+                    openCardStates[key] = nextExpanded;
+                    saveOpenCardStates();
+                });
+
+                const incomeHeading = document.createElement('h3');
+                incomeHeading.className = 'section-title';
+                incomeHeading.textContent = 'Dinheiro disponível';
+                const incomeList = document.createElement('ul');
+                incomeList.className = 'entry-list';
+                sources.forEach((source) => {
+                    const cents = toCents(Number(source.valor) || 0);
+                    incomeList.appendChild(makeEntry(source.nome, '', cents));
+                });
+                details.append(incomeHeading, incomeList);
+
+                const expenseHeading = document.createElement('h3');
+                expenseHeading.className = 'section-title';
+                expenseHeading.textContent = 'Itens da despesa';
+                const expenseList = document.createElement('ul');
+                expenseList.className = 'entry-list';
+                expenseEntries.forEach(({ item, index, quantity, unitCents, lineTotal }) => {
+                    expenseList.appendChild(makeEntry(
+                        item.nome,
+                        `${quantity}x ${money(unitCents)} cada`,
+                        lineTotal,
+                        { mostExpensive: index === mostExpensiveIndex }
+                    ));
+                });
+                details.append(expenseHeading, expenseList);
+
+                const summary = document.createElement('div');
+                summary.className = 'summary';
+                if (remaining < 0) {
+                    const warning = document.createElement('div');
+                    warning.className = 'negative-warning';
+                    warning.setAttribute('role', 'alert');
+                    warning.innerHTML = '<i class="fas fa-triangle-exclamation"></i><span>Atenção: os gastos passaram do dinheiro disponível. Revise os itens ou adicione mais dinheiro.</span>';
+                    details.appendChild(warning);
+                }
+                const values = [
+                    ['Dinheiro total', totalIncome, ''],
+                    ['Gasto total', totalExpense, ''],
+                    ['Quanto sobra', remaining, remaining < 0 ? 'remaining negative' : 'remaining']
+                ];
+                values.forEach(([label, amount, className]) => {
+                    const row = document.createElement('div');
+                    row.className = `summary-row ${className}`;
+                    const name = document.createElement('span');
+                    name.textContent = label;
+                    const value = document.createElement('strong');
+                    value.textContent = money(amount);
+                    row.append(name, value);
+                    summary.appendChild(row);
+                });
+                details.appendChild(summary);
+                card.append(heading, compactSummary, details);
+                list.appendChild(card);
+            });
+        }
+
+        function createFormRow(type, value = {}) {
+            const row = document.createElement('div');
+            row.className = `form-row ${type === 'expense' ? 'expense-row' : ''}`;
+            const name = document.createElement('input');
+            name.type = 'text';
+            name.maxLength = 70;
+            name.placeholder = type === 'income' ? 'Ex.: Pé de meia' : 'Ex.: Lanche';
+            name.setAttribute('aria-label', type === 'income' ? 'Origem do dinheiro' : 'Nome do item');
+            name.value = value.nome || '';
+            name.dataset.field = 'nome';
+            const amount = document.createElement('input');
+            amount.type = 'text';
+            amount.inputMode = 'decimal';
+            amount.placeholder = type === 'income' ? 'Ex.: 200,00' : 'Ex.: 50,00';
+            amount.setAttribute('aria-label', type === 'income' ? 'Valor recebido em reais' : 'Valor unitário em reais');
+            const amountValue = type === 'income' ? value.valor : value.valorUnitario;
+            amount.value = amountValue !== undefined ? String(amountValue).replace('.', ',') : '';
+            amount.dataset.field = 'valor';
+            let dragHandle = null;
+            row.append(name);
+            if (type === 'expense') {
+                const quantity = document.createElement('input');
+                quantity.type = 'number';
+                quantity.inputMode = 'numeric';
+                quantity.min = '1';
+                quantity.step = '1';
+                quantity.placeholder = '1';
+                quantity.setAttribute('aria-label', 'Quantidade');
+                quantity.value = value.quantidade || 1;
+                quantity.dataset.field = 'quantidade';
+                row.appendChild(quantity);
+                dragHandle = document.createElement('button');
+                dragHandle.type = 'button';
+                dragHandle.className = 'row-drag-handle';
+                dragHandle.setAttribute('aria-label', `Mover ${name.value || 'item'} para reorganizar`);
+                dragHandle.title = 'Segure e arraste para reorganizar';
+                dragHandle.innerHTML = '<i class="fas fa-grip-lines-vertical"></i>';
+            }
+            row.appendChild(amount);
+            if (dragHandle) {
+                row.appendChild(dragHandle);
+                enableExpenseRowDrag(row, document.getElementById('expense-rows'));
+            }
+            const removeButton = document.createElement('button');
+            removeButton.type = 'button';
+            removeButton.className = 'remove-row';
+            removeButton.setAttribute('aria-label', 'Remover linha');
+            removeButton.innerHTML = '<i class="fas fa-times"></i>';
+            removeButton.addEventListener('click', () => row.remove());
+            row.appendChild(removeButton);
+            return row;
+        }
+
+        function enableExpenseRowDrag(row, container) {
+            const handle = row.querySelector('.row-drag-handle');
+            let pointerId = null;
+            const moveRow = (event) => {
+                const element = document.elementFromPoint(event.clientX, event.clientY);
+                const target = element && element.closest('.form-row.expense-row');
+                if (!target || target === row || target.parentElement !== container) return;
+                const bounds = target.getBoundingClientRect();
+                if (event.clientY > bounds.top + bounds.height / 2) {
+                    if (target.nextElementSibling !== row) container.insertBefore(row, target.nextElementSibling);
+                } else if (target.previousElementSibling !== row) {
+                    container.insertBefore(row, target);
+                }
+            };
+            const finishDrag = (event) => {
+                if (event.pointerId !== pointerId) return;
+                document.removeEventListener('pointermove', moveRow);
+                document.removeEventListener('pointerup', finishDrag);
+                document.removeEventListener('pointercancel', finishDrag);
+                row.classList.remove('dragging');
+                pointerId = null;
+            };
+            handle.addEventListener('pointerdown', (event) => {
+                if (event.button !== 0) return;
+                event.preventDefault();
+                window.casaPlaySound('click');
+                pointerId = event.pointerId;
+                row.classList.add('dragging');
+                document.addEventListener('pointermove', moveRow);
+                document.addEventListener('pointerup', finishDrag);
+                document.addEventListener('pointercancel', finishDrag);
+            });
+            handle.addEventListener('keydown', (event) => {
+                let neighbor = null;
+                if (event.key === 'ArrowUp') neighbor = row.previousElementSibling;
+                if (event.key === 'ArrowDown') neighbor = row.nextElementSibling;
+                if (!neighbor) return;
+                event.preventDefault();
+                window.casaPlaySound('click');
+                if (event.key === 'ArrowUp') container.insertBefore(row, neighbor);
+                else container.insertBefore(neighbor, row);
+            });
+        }
+
+        function parseAmount(value) {
+            const normalized = value.trim().replace(',', '.');
+            if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) return null;
+            const amount = Number(normalized);
+            return Number.isFinite(amount) ? amount : null;
+        }
+
+        function openBudgetForm(key = null, budget = null) {
+            editingBudgetKey = key;
+            document.getElementById('budget-form-heading').textContent = key ? 'Editar despesa' : 'Nova despesa';
+            document.getElementById('budget-name').value = budget ? budget.nome || '' : '';
+            document.getElementById('save-budget').textContent = key ? 'Salvar alterações' : 'Criar card';
+            document.getElementById('delete-budget-from-form').hidden = !key;
+            document.getElementById('budget-form-error').hidden = true;
+            const incomeRows = document.getElementById('income-rows');
+            const expenseRows = document.getElementById('expense-rows');
+            incomeRows.replaceChildren();
+            expenseRows.replaceChildren();
+            const sources = budget && Array.isArray(budget.fontes) && budget.fontes.length ? budget.fontes : [{}];
+            const items = budget && Array.isArray(budget.itens) && budget.itens.length ? budget.itens : [{}];
+            sources.forEach((source) => incomeRows.appendChild(createFormRow('income', source)));
+            items.forEach((item) => expenseRows.appendChild(createFormRow('expense', item)));
+            document.getElementById('budget-dialog').showModal();
+            document.getElementById('budget-name').focus();
+        }
+
+        let editingBudgetKey = null;
+
+        function readRows(containerId, type) {
+            const rows = [...document.querySelectorAll(`#${containerId} .form-row`)];
+            const result = [];
+            for (const row of rows) {
+                const rowName = row.querySelector('[data-field="nome"]').value.trim();
+                const amountValue = row.querySelector('[data-field="valor"]').value.trim();
+                if (!rowName && !amountValue) continue;
+                const parsed = parseAmount(amountValue);
+                const quantityInput = row.querySelector('[data-field="quantidade"]');
+                const quantity = quantityInput ? Number(quantityInput.value) : 1;
+                if (!rowName || parsed === null || (quantityInput && (!Number.isInteger(quantity) || quantity < 1))) {
+                    return {
+                        error: type === 'income'
+                            ? 'Preencha a origem e um valor válido (ex.: 200,00) em cada fonte iniciada.'
+                            : 'Preencha o nome, o valor unitário (ex.: 50,00) e a quantidade inteira em cada item iniciado.'
+                    };
+                }
+                result.push(type === 'income'
+                    ? { nome: rowName, valor: parsed }
+                    : { nome: rowName, quantidade: quantity, valorUnitario: parsed });
+            }
+            return { values: result };
+        }
+
+        document.getElementById('budget-form').addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const errorElement = document.getElementById('budget-form-error');
+            errorElement.hidden = true;
+            const nome = document.getElementById('budget-name').value.trim();
+            if (!nome) {
+                errorElement.textContent = 'Digite o nome da despesa.';
+                errorElement.hidden = false;
+                document.getElementById('budget-name').focus();
+                return;
+            }
+            const fontes = readRows('income-rows', 'income');
+            const itens = readRows('expense-rows', 'expense');
+            if (fontes.error || itens.error) {
+                errorElement.textContent = fontes.error || itens.error;
+                errorElement.hidden = false;
+                return;
+            }
+            const saveButton = document.getElementById('save-budget');
+            saveButton.disabled = true;
+            saveButton.textContent = 'Salvando...';
+            let createdCardKey = null;
+            try {
+                const data = {
+                    nome,
+                    fontes: fontes.values,
+                    itens: itens.values,
+                    atualizadoEm: Date.now()
+                };
+                if (editingBudgetKey) {
+                    await update(ref(db, escapePath(`financas/${editingBudgetKey}`)), data);
+                } else {
+                    const write = push(ref(db, escapePath('financas')), { ...data, criadoEm: Date.now() });
+                    createdCardKey = write.key;
+                    openCardStates[createdCardKey] = true;
+                    saveOpenCardStates();
+                    await write;
+                }
+                document.getElementById('budget-dialog').close();
+                window.casaPlaySound('confirm');
+            } catch (error) {
+                console.error('Erro ao salvar despesa:', error);
+                if (createdCardKey) {
+                    delete openCardStates[createdCardKey];
+                    saveOpenCardStates();
+                }
+                const details = error instanceof Error ? error.message : String(error);
+                errorElement.textContent = `Não foi possível salvar: ${details}`;
+                errorElement.hidden = false;
+            } finally {
+                saveButton.disabled = false;
+                saveButton.textContent = editingBudgetKey ? 'Salvar alterações' : 'Criar card';
+            }
+        });
+
+        document.getElementById('add-income').addEventListener('click', () => {
+            document.getElementById('income-rows').appendChild(createFormRow('income'));
+        });
+        document.getElementById('add-expense').addEventListener('click', () => {
+            document.getElementById('expense-rows').appendChild(createFormRow('expense'));
+        });
+        document.getElementById('close-budget-dialog').addEventListener('click', () => {
+            document.getElementById('budget-dialog').close();
+        });
+        document.getElementById('cancel-budget-dialog').addEventListener('click', () => {
+            document.getElementById('budget-dialog').close();
+        });
+        document.getElementById('delete-budget-from-form').addEventListener('click', () => {
+            if (editingBudgetKey) deleteBudget(editingBudgetKey);
+        });
+        document.getElementById('budget-dialog').addEventListener('click', (event) => {
+            if (event.target === event.currentTarget) event.currentTarget.close();
+        });
+
+        async function deleteBudget(key) {
+            const result = await Swal.fire({
+                title: 'Excluir despesa?',
+                text: 'Excluir este card e todos os seus itens? Esta ação não pode ser desfeita.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Excluir card',
+                cancelButtonText: 'Cancelar',
+                confirmButtonColor: 'var(--error-color)',
+                reverseButtons: true
+            });
+            if (!result.isConfirmed) return;
+            const deleteButton = document.getElementById('delete-budget-from-form');
+            const errorElement = document.getElementById('budget-form-error');
+            deleteButton.disabled = true;
+            try {
+                await remove(ref(db, escapePath(`financas/${key}`)));
+                delete openCardStates[key];
+                saveOpenCardStates();
+                document.getElementById('budget-dialog').close();
+            } catch (error) {
+                console.error('Erro ao excluir despesa:', error);
+                const details = error instanceof Error ? error.message : String(error);
+                errorElement.textContent = `Não foi possível excluir: ${details}`;
+                errorElement.hidden = false;
+            } finally {
+                deleteButton.disabled = false;
+            }
+        }
+
+        if (currentHouseCode && userName) {
+            document.getElementById('btn-add').addEventListener('click', () => openBudgetForm());
+        }
+    </script>
+    <script>
+        const themeToggle = document.getElementById('theme-toggle');
+        function updateThemeToggle() {
+            const isDark = document.documentElement.dataset.theme === 'dark';
+            themeToggle.innerHTML = `<i class="fas fa-${isDark ? 'sun' : 'moon'}"></i>`;
+            themeToggle.setAttribute('aria-label', isDark ? 'Ativar tema claro' : 'Ativar tema escuro');
+            themeToggle.title = isDark ? 'Ativar tema claro' : 'Ativar tema escuro';
+            themeToggle.setAttribute('aria-pressed', String(isDark));
+        }
+        updateThemeToggle();
+        themeToggle.addEventListener('click', () => {
+            const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+            document.documentElement.dataset.theme = theme;
+            localStorage.setItem('casa-theme', theme);
+            updateThemeToggle();
+        });
+    </script>
+    <script>
+        (() => {
+            const duration = 260;
+            const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            let audioContext = null;
+            const soundPresets = {
+                click: { duration: 0.055, volume: 0.025, notes: [{ frequency: 560, delay: 0 }] },
+                confirm: { duration: 0.08, volume: 0.018, notes: [{ frequency: 660, delay: 0 }] },
+                transition: { duration: 0.2, volume: 0.025, notes: [{ frequency: 480, delay: 0 }] }
+            };
+            function playUiSound(type) {
+                const preset = soundPresets[type];
+                if (!preset || !AudioContextClass) return;
+                audioContext = audioContext || new AudioContextClass();
+                if (audioContext.state === 'suspended') {
+                    audioContext.resume().catch((error) => console.error('Não foi possível iniciar o áudio:', error));
+                }
+                const now = audioContext.currentTime;
+                preset.notes.forEach(({ frequency, delay }) => {
+                    const startAt = now + delay;
+                    const endAt = startAt + preset.duration;
+                    const oscillator = audioContext.createOscillator();
+                    const gain = audioContext.createGain();
+                    oscillator.type = 'sine';
+                    oscillator.frequency.setValueAtTime(frequency, startAt);
+                    oscillator.frequency.exponentialRampToValueAtTime(frequency * (type === 'transition' ? 0.42 : 0.94), endAt);
+                    gain.gain.setValueAtTime(0.0001, startAt);
+                    gain.gain.linearRampToValueAtTime(preset.volume, startAt + 0.012);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, endAt);
+                    oscillator.connect(gain);
+                    gain.connect(audioContext.destination);
+                    oscillator.start(startAt);
+                    oscillator.stop(endAt + 0.01);
+                });
+            }
+            window.casaPlaySound = playUiSound;
+            document.addEventListener('click', (event) => {
+                const target = event.target instanceof Element
+                    ? event.target.closest('button, a[href], [role="button"], [onclick], [tabindex="0"], input[type="checkbox"], input[type="radio"], input[type="range"], select, summary')
+                    : null;
+                if (target && !target.matches(':disabled') && target.getAttribute('aria-disabled') !== 'true' &&
+                    !target.classList.contains('row-drag-handle')) playUiSound('click');
+            });
+            document.addEventListener('change', (event) => {
+                const target = event.target;
+                const hasEditableValue = target instanceof HTMLInputElement && !/^(button|submit|reset|checkbox|radio|range)$/i.test(target.type);
+                if (hasEditableValue || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) playUiSound('confirm');
+            });
+            function navigateTo(url) {
+                if (document.body.classList.contains('page-leaving-right') || document.body.classList.contains('page-leaving-left')) return;
+                const destination = new URL(url, window.location.href);
+                playUiSound('transition');
+                if (reducedMotion.matches) {
+                    window.location.assign(destination.href);
+                    return;
+                }
+                const isIndexPage = window.location.pathname.toLowerCase().endsWith('/index.html');
+                const isIndexDestination = destination.pathname.toLowerCase().endsWith('/index.html');
+                const direction = isIndexPage && !isIndexDestination ? 'right' : isIndexDestination ? 'left' : 'right';
+                localStorage.setItem('casa-page-transition', `${direction}:${Date.now()}`);
+                document.documentElement.removeAttribute('data-page-enter');
+                document.body.classList.add(`page-leaving-${direction}`);
+                window.setTimeout(() => window.location.assign(destination.href), duration);
+            }
+            window.navigateTo = navigateTo;
+            window.navigateBack = (event) => {
+                event.preventDefault();
+                playUiSound('transition');
+                if (reducedMotion.matches) {
+                    window.history.back();
+                    return;
+                }
+                if (document.body.classList.contains('page-leaving-right') || document.body.classList.contains('page-leaving-left')) return;
+                localStorage.setItem('casa-page-transition', `left:${Date.now()}`);
+                document.documentElement.removeAttribute('data-page-enter');
+                document.body.classList.add('page-leaving-left');
+                window.setTimeout(() => window.history.back(), duration);
+            };
+            document.addEventListener('click', (event) => {
+                const clicked = event.target instanceof Element ? event.target : null;
+                const link = clicked ? clicked.closest('a[href]') : null;
+                if (!link || event.defaultPrevented || link.hasAttribute('download') || (link.target && link.target !== '_self') ||
+                    event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                const destination = new URL(link.href, window.location.href);
+                if (destination.protocol !== window.location.protocol ||
+                    (destination.protocol !== 'file:' && destination.origin !== window.location.origin) ||
+                    (destination.pathname === window.location.pathname && destination.search === window.location.search)) return;
+                event.preventDefault();
+                navigateTo(destination.href);
+            });
+        })();
+    </script>
+</body>
+</html>

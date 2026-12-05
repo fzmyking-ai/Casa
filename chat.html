@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Chat da Casa</title>
+    <script>
+        const documentRoot = document.documentElement;
+        documentRoot.dataset.theme = localStorage.getItem('casa-theme') === 'dark' ? 'dark' : 'light';
+        const savedPageTransition = localStorage.getItem('casa-page-transition');
+        if (savedPageTransition) {
+            const [direction, timestamp] = savedPageTransition.split(':');
+            if ((direction === 'left' || direction === 'right') && Date.now() - Number(timestamp) < 3000) {
+                documentRoot.dataset.pageEnter = direction;
+            }
+            localStorage.removeItem('casa-page-transition');
+        }
+    </script>
+    
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        :root {
+            --bg-color: #121212;
+            --surface-color: #1e1e1e;
+            --primary-color: #bb86fc;
+            --secondary-color: #03dac6;
+            --text-color: #e1e1e1;
+            --text-muted: #888888;
+            --chat-mine: #3700b3;
+            --chat-other: #2c2c2c;
+            --error-color: #cf6679;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; -webkit-tap-highlight-color: transparent; }
+        
+        body { 
+            background-color: var(--bg-color); 
+            color: var(--text-color); 
+            display: flex; 
+            flex-direction: column; 
+            height: 100vh; 
+            height: 100dvh; 
+            overflow: hidden; 
+        }
+
+        header {
+            background-color: var(--surface-color);
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            z-index: 10;
+        }
+
+        header h1 { font-size: 1.2rem; color: #ffb86c; text-align: center; flex-grow: 1; display: flex; flex-direction: column; }
+        .house-subtitle { font-size: 0.75rem; color: var(--text-muted); margin-top: 2px; }
+        .header-btn { background: none; border: none; color: var(--text-color); font-size: 1.2rem; cursor: pointer; padding: 5px; transition: color 0.2s; }
+        .header-btn:hover { color: var(--primary-color); }
+
+        #chat-container {
+            flex-grow: 1;
+            padding: 15px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            scroll-behavior: smooth;
+        }
+
+        .message-wrapper { display: flex; flex-direction: column; max-width: 80%; animation: fadeIn 0.3s ease; }
+        .message-wrapper.mine { align-self: flex-end; align-items: flex-end; }
+        .message-wrapper.other { align-self: flex-start; align-items: flex-start; }
+
+        .sender-name { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 3px; margin-left: 5px; margin-right: 5px; }
+        
+        .message-bubble {
+            padding: 10px 15px;
+            border-radius: 18px;
+            position: relative;
+            word-wrap: break-word;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .message-wrapper.mine .message-bubble { background-color: var(--chat-mine); border-bottom-right-radius: 4px; color: #fff; }
+        .message-wrapper.other .message-bubble { background-color: var(--chat-other); border-bottom-left-radius: 4px; }
+
+        .message-time { font-size: 0.65rem; color: rgba(255,255,255,0.6); align-self: flex-end; margin-top: 5px; margin-left: 15px; }
+        .edited-tag { font-style: italic; opacity: 0.7; margin-right: 3px; }
+
+        .message-img {
+            max-width: 100%;
+            max-height: 250px;
+            border-radius: 12px;
+            margin-top: 5px;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        .message-img:hover { opacity: 0.9; }
+
+        /* Linha de ações abaixo do balão */
+        .message-actions { display: flex; gap: 8px; margin-top: 3px; margin-right: 5px; margin-left: 5px; }
+
+        .chat-action-btn {
+            background: none; border: none; color: var(--text-muted); font-size: 0.8rem; cursor: pointer; transition: color 0.2s; display: flex; align-items: center; gap: 3px;
+        }
+        .chat-action-btn:hover { color: var(--primary-color); }
+        .chat-action-btn.delete-btn:hover { color: var(--error-color); }
+
+        .quoted-reply {
+            background: rgba(0, 0, 0, 0.2);
+            border-left: 3px solid var(--secondary-color);
+            padding: 6px 10px;
+            border-radius: 4px;
+            margin-bottom: 8px;
+            font-size: 0.85rem;
+            cursor: pointer;
+        }
+        .quoted-reply strong { color: var(--secondary-color); font-size: 0.75rem; display: block; margin-bottom: 2px; }
+        .quoted-reply span { opacity: 0.8; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+        #input-area {
+            background-color: var(--surface-color);
+            padding: 12px 15px;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 -4px 6px rgba(0,0,0,0.2);
+            z-index: 11;
+        }
+
+        #reply-banner {
+            display: none;
+            background-color: #2c2c2c;
+            border-left: 4px solid var(--secondary-color);
+            padding: 8px 10px;
+            border-radius: 4px;
+            margin-bottom: 10px;
+            align-items: center;
+            justify-content: space-between;
+        }
+        #reply-banner-content { display: flex; flex-direction: column; font-size: 0.85rem; }
+        #reply-banner-content strong { color: var(--secondary-color); }
+        #reply-banner-content span { color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 250px; }
+        #cancel-reply-btn { background: none; border: none; color: var(--error-color); cursor: pointer; padding: 5px; }
+
+        .input-wrapper { display: flex; gap: 10px; align-items: center; width: 100%; }
+        
+        #message-input {
+            flex-grow: 1;
+            background-color: var(--bg-color);
+            border: 1px solid #333;
+            color: var(--text-color);
+            padding: 12px 15px;
+            border-radius: 24px;
+            outline: none;
+            font-size: 1rem;
+        }
+        #message-input:focus { border-color: var(--primary-color); }
+
+        .action-btn {
+            background-color: var(--primary-color);
+            color: #000;
+            border: none;
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.1rem;
+            cursor: pointer;
+            transition: transform 0.1s, background-color 0.2s;
+            flex-shrink: 0;
+        }
+        .action-btn:active { transform: scale(0.9); }
+        .action-btn:disabled { background-color: #555; cursor: not-allowed; }
+        
+        #attach-btn { background-color: #2c2c2c; color: var(--secondary-color); border: 1px solid #444; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        #chat-container::-webkit-scrollbar { width: 6px; }
+        #chat-container::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
+        .swal-image-view { background: transparent !important; box-shadow: none !important; }
+
+        :root {
+            color-scheme: dark;
+            --bg-color: #0b1020;
+            --surface-color: #151d31;
+            --primary-color: #a78bfa;
+            --secondary-color: #5eead4;
+            --text-color: #f1f5f9;
+            --text-muted: #9aa8bd;
+            --chat-mine: #51409c;
+            --chat-other: #1c2940;
+            --error-color: #fb7185;
+        }
+        body {
+            background:
+                radial-gradient(850px 540px at 5% -10%, rgba(139,92,246,.14), transparent 62%),
+                radial-gradient(700px 500px at 100% 100%, rgba(45,212,191,.06), transparent 65%),
+                var(--bg-color);
+        }
+        header {
+            background: rgba(13,19,34,.86);
+            border-bottom: 1px solid rgba(148,163,184,.14);
+            box-shadow: 0 12px 36px rgba(0,0,0,.24);
+            backdrop-filter: blur(18px);
+        }
+        header h1 { color: #fbbf24; }
+        .house-subtitle { letter-spacing: .035em; }
+        .header-btn {
+            width: 42px;
+            height: 42px;
+            border: 1px solid rgba(148,163,184,.12);
+            border-radius: 14px;
+            background: rgba(255,255,255,.035);
+        }
+        .header-btn:hover { background: rgba(167,139,250,.12); }
+        #chat-container { width: min(100%, 980px); margin: 0 auto; padding: 22px 18px; gap: 17px; }
+        .message-wrapper { max-width: min(78%, 680px); }
+        .sender-name { color: #b7c3d6; font-weight: 600; }
+        .message-bubble {
+            padding: 12px 16px;
+            border: 1px solid rgba(255,255,255,.08);
+            border-radius: 20px;
+            box-shadow: 0 8px 20px rgba(0,0,0,.18);
+            line-height: 1.45;
+        }
+        .message-wrapper.mine .message-bubble {
+            background: linear-gradient(145deg,#6956c7,#4c3b9c);
+            border-color: rgba(196,181,253,.22);
+            border-bottom-right-radius: 6px;
+        }
+        .message-wrapper.other .message-bubble {
+            background: linear-gradient(145deg,#202e49,#18243a);
+            border-color: rgba(148,163,184,.12);
+            border-bottom-left-radius: 6px;
+        }
+        .quoted-reply { background: rgba(4,8,18,.3); border-radius: 10px; }
+        #input-area {
+            background: rgba(13,19,34,.9);
+            border-top: 1px solid rgba(148,163,184,.14);
+            box-shadow: 0 -12px 35px rgba(0,0,0,.22);
+            backdrop-filter: blur(18px);
+            padding: 14px max(16px, calc((100vw - 940px) / 2));
+        }
+        #reply-banner { background: rgba(28,41,64,.9); border-radius: 12px; }
+        .input-wrapper { max-width: 960px; margin: 0 auto; }
+        #message-input { background: #10182a; border-color: rgba(148,163,184,.22); }
+        #message-input:focus { border-color: var(--primary-color); box-shadow: 0 0 0 3px rgba(167,139,250,.12); }
+        .action-btn {
+            background: linear-gradient(135deg,#c4b5fd,#8b5cf6);
+            box-shadow: 0 7px 18px rgba(139,92,246,.22);
+        }
+        #attach-btn { background: #1b2941; color: var(--secondary-color); border-color: rgba(148,163,184,.18); box-shadow: none; }
+        #chat-container::-webkit-scrollbar-thumb { background: #34425d; }
+        button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--secondary-color); outline-offset: 3px; }
+        @media (max-width: 520px) {
+            #chat-container { padding: 16px 12px; }
+            .message-wrapper { max-width: 88%; }
+            #input-area { padding: 10px 12px; }
+            header { padding: 12px 14px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: .01ms !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
+        }
+
+        :root {
+            color-scheme: light;
+            --bg-color: #f4f6fb;
+            --surface-color: #ffffff;
+            --primary-color: #6554a4;
+            --secondary-color: #16877d;
+            --text-color: #20283a;
+            --text-muted: #68758a;
+            --chat-mine: #6554a4;
+            --chat-other: #ffffff;
+            --error-color: #c94f66;
+        }
+        body { background: radial-gradient(800px 440px at 10% -15%, #e8eaff, transparent 70%), #f4f6fb; }
+        header { background: rgba(255,255,255,.94); border-bottom: 1px solid #e6e9f0; box-shadow: 0 5px 18px rgba(32,40,58,.06); backdrop-filter: blur(14px); }
+        header h1 { color: #a56b08; }
+        .house-subtitle { color: #78849a; }
+        .header-btn { color: #48546a; background: #f5f6fa; border: 1px solid #e7eaf1; border-radius: 14px; }
+        .header-btn:hover { color: var(--primary-color); background: #eeecf8; }
+        #chat-container { background: transparent; }
+        .sender-name { color: #69758a; }
+        .message-bubble { box-shadow: 0 4px 12px rgba(32,40,58,.08); }
+        .message-wrapper.mine .message-bubble { color: #fff; background: #6554a4; border: 1px solid #5b4b99; }
+        .message-wrapper.other .message-bubble { color: #273149; background: #fff; border: 1px solid #e4e8f0; }
+        .message-time { color: rgba(255,255,255,.72); }
+        .message-wrapper.other .message-time { color: #7a879b; }
+        .quoted-reply { background: rgba(101,84,164,.08); border-left-color: #16877d; }
+        .quoted-reply strong { color: #16766e; }
+        #input-area { background: rgba(255,255,255,.96); border-top: 1px solid #e4e8f0; box-shadow: 0 -5px 18px rgba(32,40,58,.06); backdrop-filter: blur(12px); }
+        #reply-banner { background: #f3f5fa; border-radius: 10px; }
+        #reply-banner-content strong { color: #16766e; }
+        #reply-banner-content span { color: #68758a; }
+        #message-input { color: #20283a; background: #f7f8fb; border-color: #dfe4ed; }
+        #message-input:focus { border-color: #8b7ac4; box-shadow: 0 0 0 3px rgba(101,84,164,.1); }
+        .action-btn { color: #fff; background: #6554a4; box-shadow: 0 4px 12px rgba(101,84,164,.18); }
+        #attach-btn { color: #16766e; background: #eff7f5; border-color: #d7e9e4; box-shadow: none; }
+        #chat-container::-webkit-scrollbar-thumb { background: #c9cfdb; }
+        @media (max-width: 520px) {
+            .message-wrapper { max-width: 88%; }
+            #input-area { background: rgba(255,255,255,.98); }
+        }
+        .theme-toggle { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 42px; width: 42px; height: 42px; border: 1px solid #e7eaf1; border-radius: 14px; background: #f5f6fa; color: #48546a; cursor: pointer; font-size: 1rem; }
+        .theme-toggle:hover { color: var(--primary-color); background: #eeecf8; }
+        html[data-theme="dark"] {
+            color-scheme: dark;
+            --bg-color: #0b1020;
+            --surface-color: #151d31;
+            --primary-color: #a78bfa;
+            --secondary-color: #5eead4;
+            --text-color: #f1f5f9;
+            --text-muted: #9aa8bd;
+            --chat-mine: #51409c;
+            --chat-other: #1c2940;
+            --error-color: #fb7185;
+        }
+        html[data-theme="dark"] body { background: radial-gradient(850px 540px at 5% -10%,rgba(139,92,246,.14),transparent 62%),radial-gradient(700px 500px at 100% 100%,rgba(45,212,191,.06),transparent 65%),var(--bg-color); }
+        html[data-theme="dark"] header { background: rgba(13,19,34,.9); border-color: rgba(148,163,184,.14); box-shadow: 0 12px 36px rgba(0,0,0,.24); }
+        html[data-theme="dark"] header h1 { color: #fbbf24; }
+        html[data-theme="dark"] .house-subtitle { color: #9aa8bd; }
+        html[data-theme="dark"] .header-btn, html[data-theme="dark"] .theme-toggle { color: #f1f5f9; background: rgba(255,255,255,.035); border-color: rgba(148,163,184,.18); }
+        html[data-theme="dark"] .header-btn:hover, html[data-theme="dark"] .theme-toggle:hover { color: #c4b5fd; background: rgba(167,139,250,.12); }
+        html[data-theme="dark"] .sender-name { color: #b7c3d6; }
+        html[data-theme="dark"] .message-bubble { border-color: rgba(255,255,255,.08); box-shadow: 0 8px 20px rgba(0,0,0,.18); }
+        html[data-theme="dark"] .message-wrapper.mine .message-bubble { color: #fff; background: linear-gradient(145deg,#6956c7,#4c3b9c); border-color: rgba(196,181,253,.22); }
+        html[data-theme="dark"] .message-wrapper.other .message-bubble { color: #f1f5f9; background: linear-gradient(145deg,#202e49,#18243a); border-color: rgba(148,163,184,.12); }
+        html[data-theme="dark"] .message-time { color: rgba(255,255,255,.65); }
+        html[data-theme="dark"] .message-wrapper.other .message-time { color: #9aa8bd; }
+        html[data-theme="dark"] .quoted-reply { background: rgba(4,8,18,.3); border-left-color: #5eead4; }
+        html[data-theme="dark"] .quoted-reply strong, html[data-theme="dark"] #reply-banner-content strong { color: #5eead4; }
+        html[data-theme="dark"] #input-area { background: rgba(13,19,34,.94); border-color: rgba(148,163,184,.14); box-shadow: 0 -12px 35px rgba(0,0,0,.22); }
+        html[data-theme="dark"] #reply-banner { background: rgba(28,41,64,.9); }
+        html[data-theme="dark"] #reply-banner-content span { color: #9aa8bd; }
+        html[data-theme="dark"] #message-input { color: #f1f5f9; background: #10182a; border-color: rgba(148,163,184,.22); }
+        html[data-theme="dark"] #message-input::placeholder { color: #9aa8bd; }
+        html[data-theme="dark"] #message-input:focus { border-color: #a78bfa; box-shadow: 0 0 0 3px rgba(167,139,250,.12); }
+        html[data-theme="dark"] .action-btn { color: #111827; background: linear-gradient(135deg,#c4b5fd,#8b5cf6); }
+        html[data-theme="dark"] #attach-btn { color: #5eead4; background: #1b2941; border-color: rgba(148,163,184,.18); }
+        html[data-theme="dark"] #chat-container::-webkit-scrollbar-thumb { background: #34425d; }
+        html { overflow-x: hidden; background: var(--bg-color); }
+        body { animation: casa-page-enter 220ms ease-out both; }
+        body.page-leaving-right { animation: casa-page-leave-right 260ms cubic-bezier(.55,.06,.68,.19) forwards; pointer-events: none; }
+        body.page-leaving-left { animation: casa-page-leave-left 260ms cubic-bezier(.55,.06,.68,.19) forwards; pointer-events: none; }
+        html[data-page-enter="right"] body { animation: casa-page-enter-right 260ms cubic-bezier(.22,.61,.36,1) both; }
+        html[data-page-enter="left"] body { animation: casa-page-enter-left 260ms cubic-bezier(.22,.61,.36,1) both; }
+        @keyframes casa-page-enter { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes casa-page-enter-right { from { opacity: .9; transform: translateX(100vw); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes casa-page-enter-left { from { opacity: .9; transform: translateX(-100vw); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes casa-page-leave-right { to { opacity: .9; transform: translateX(100vw); } }
+        @keyframes casa-page-leave-left { to { opacity: .9; transform: translateX(-100vw); } }
+        @media (prefers-reduced-motion: reduce) { body, body.page-leaving-right, body.page-leaving-left { animation: none !important; } }
+        .swal2-container.swal2-backdrop-show { background: rgba(22,31,51,.42) !important; backdrop-filter: blur(7px); }
+        .swal2-popup { width: min(30rem, calc(100vw - 28px)) !important; padding: 1.7rem !important; border: 1px solid rgba(101,84,164,.16) !important; border-radius: 24px !important; background: linear-gradient(90deg,var(--primary-color),var(--secondary-color)) top/100% 3px no-repeat, linear-gradient(155deg,#fff,#f8f9fd) !important; color: var(--text-color) !important; box-shadow: 0 28px 80px rgba(32,40,58,.22) !important; }
+        .swal2-title { margin: 0 0 .45rem !important; padding: 0 !important; color: var(--text-color) !important; font-size: clamp(1.35rem,4vw,1.7rem) !important; font-weight: 750 !important; letter-spacing: -.03em !important; }
+        .swal2-html-container { margin: .55rem 0 0 !important; color: var(--text-muted) !important; font-size: .96rem !important; line-height: 1.55 !important; }
+        .swal2-input, .swal2-textarea, .swal2-select { width: 100% !important; max-width: 100% !important; margin: .75rem 0 0 !important; border: 1px solid #dfe3ec !important; border-radius: 13px !important; background: #f7f8fc !important; color: var(--text-color) !important; box-shadow: none !important; font-size: .97rem !important; }
+        .swal2-input { height: 48px !important; padding: 0 14px !important; }
+        .swal2-textarea { min-height: 104px !important; padding: 12px 14px !important; }
+        .swal2-input::placeholder, .swal2-textarea::placeholder { color: #8993a5 !important; }
+        .swal2-input:focus, .swal2-textarea:focus, .swal2-select:focus { border-color: var(--primary-color) !important; box-shadow: 0 0 0 4px color-mix(in srgb,var(--primary-color) 14%,transparent) !important; }
+        .swal2-validation-message { margin: .85rem auto 0 !important; border-radius: 12px !important; background: rgba(201,79,102,.1) !important; color: var(--error-color) !important; }
+        .swal2-actions { width: 100%; margin: 1.35rem auto 0 !important; gap: .65rem !important; }
+        .swal2-styled { min-height: 44px !important; margin: 0 !important; padding: .75rem 1.15rem !important; border-radius: 12px !important; font-size: .92rem !important; font-weight: 700 !important; box-shadow: 0 5px 14px rgba(32,40,58,.12) !important; transition: transform .16s ease,filter .16s ease !important; }
+        .swal2-styled:hover { transform: translateY(-1px); filter: brightness(1.04); }
+        .swal2-styled:focus { box-shadow: 0 0 0 3px rgba(101,84,164,.18) !important; }
+        .swal2-styled.swal2-cancel { border: 1px solid #e0e4ed !important; background: #f0f2f7 !important; color: #566176 !important; }
+        .swal2-close { width: 34px !important; height: 34px !important; border-radius: 10px !important; color: var(--text-muted) !important; font-size: 1.5rem !important; }
+        .swal2-close:hover { background: #f1f2f7 !important; color: var(--text-color) !important; }
+        .swal2-icon { margin: .3rem auto .7rem !important; }
+        .swal2-toast { border: 1px solid rgba(101,84,164,.14) !important; border-radius: 16px !important; box-shadow: 0 18px 48px rgba(27,35,55,.2) !important; }
+        html[data-theme="dark"] .swal2-container.swal2-backdrop-show { background: rgba(3,8,18,.68) !important; }
+        html[data-theme="dark"] .swal2-popup { border-color: rgba(148,163,184,.18) !important; background: linear-gradient(90deg,var(--primary-color),var(--secondary-color)) top/100% 3px no-repeat, linear-gradient(155deg,#1d2841,#111827) !important; color: #f1f5f9 !important; box-shadow: 0 30px 90px rgba(0,0,0,.5) !important; }
+        html[data-theme="dark"] .swal2-title { color: #f1f5f9 !important; }
+        html[data-theme="dark"] .swal2-html-container { color: #aab7ca !important; }
+        html[data-theme="dark"] .swal2-input, html[data-theme="dark"] .swal2-textarea, html[data-theme="dark"] .swal2-select { border-color: rgba(148,163,184,.28) !important; background: rgba(8,13,25,.75) !important; color: #f1f5f9 !important; }
+        html[data-theme="dark"] .swal2-input::placeholder, html[data-theme="dark"] .swal2-textarea::placeholder { color: #8998ae !important; }
+        html[data-theme="dark"] .swal2-styled.swal2-cancel { border-color: rgba(148,163,184,.2) !important; background: #26334c !important; color: #e2e8f0 !important; }
+        html[data-theme="dark"] .swal2-close:hover { background: rgba(255,255,255,.08) !important; color: #f1f5f9 !important; }
+        html[data-theme="dark"] .swal2-toast { border-color: rgba(148,163,184,.18) !important; background: linear-gradient(155deg,#1d2841,#111827) !important; color: #f1f5f9 !important; }
+        @media (max-width: 520px) { .swal2-popup { padding: 1.5rem 1.15rem !important; border-radius: 20px !important; } .swal2-actions { gap: .5rem !important; } .swal2-styled { flex: 1; padding-right: .8rem !important; padding-left: .8rem !important; } }
+        .swal2-container { overflow-y: auto !important; padding: 12px !important; }
+        .swal2-popup { max-height: calc(100vh - 24px) !important; overflow-y: auto !important; overscroll-behavior: contain; }
+        @supports (height: 100dvh) { .swal2-popup { max-height: calc(100dvh - 24px) !important; } }
+        @media (max-height: 520px) {
+            .swal2-popup { padding: 1rem !important; border-radius: 18px !important; }
+            .swal2-title { margin-bottom: .3rem !important; font-size: 1.25rem !important; }
+            .swal2-html-container { margin-top: .3rem !important; }
+            .swal2-icon { width: 3.5em !important; height: 3.5em !important; margin: .2rem auto .35rem !important; }
+            .swal2-input { height: 42px !important; margin-top: .45rem !important; }
+            .swal2-actions { margin-top: .7rem !important; }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <button class="header-btn" onclick="navigateTo('index.html')"><i class="fas fa-arrow-left"></i></button>
+        <h1>
+            <span><i class="fas fa-comments"></i> Chat da Casa</span>
+            <span class="house-subtitle" id="house-name-display">Carregando...</span>
+        </h1>
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Ativar tema escuro"><i class="fas fa-moon"></i></button>
+    </header>
+
+    <div id="chat-container"></div>
+
+    <div id="input-area">
+        <div id="reply-banner">
+            <div id="reply-banner-content">
+                <strong id="reply-user"></strong>
+                <span id="reply-text"></span>
+            </div>
+            <button id="cancel-reply-btn" onclick="cancelReply()"><i class="fas fa-times"></i></button>
+        </div>
+        <div class="input-wrapper">
+            <button id="attach-btn" class="action-btn" onclick="document.getElementById('image-input').click()"><i class="fas fa-image"></i></button>
+            <input type="file" id="image-input" accept="image/*" style="display: none;">
+            
+            <input type="text" id="message-input" placeholder="Digite uma mensagem..." autocomplete="off">
+            <button id="send-btn" class="action-btn"><i class="fas fa-paper-plane"></i></button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getDatabase, ref, onValue, push, get, update, remove } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyAI-dHKJYJVOHknaQCWaNsKlRiLTmdWNTg",
+            authDomain: "lista-de-compras-e744f.firebaseapp.com",
+            databaseURL: "https://lista-de-compras-e744f-default-rtdb.firebaseio.com",
+            projectId: "lista-de-compras-e744f",
+            storageBucket: "lista-de-compras-e744f.firebasestorage.app",
+            messagingSenderId: "839320575020",
+            appId: "1:839320575020:web:b58a4470506688a1418589",
+            measurementId: "G-G17ZN6YWGZ"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        const userName = localStorage.getItem('userName');
+        const currentHouseCode = localStorage.getItem('houseCode');
+        
+        if (!userName || !currentHouseCode) {
+            navigateTo('index.html');
+        }
+
+        const chatContainer = document.getElementById('chat-container');
+        const messageInput = document.getElementById('message-input');
+        const imageInput = document.getElementById('image-input');
+        const sendBtn = document.getElementById('send-btn');
+        let replyingTo = null; 
+        let houseOwner = ''; // Guarda o ID/Username do dono da casa
+
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playPop() {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(480, now);
+            osc.frequency.exponentialRampToValueAtTime(390, now + 0.08);
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.linearRampToValueAtTime(0.035, now + 0.012);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.start(now); osc.stop(now + 0.09);
+        }
+
+        // Carrega dados estruturais da casa antes de iniciar o chat
+        get(ref(db, `casas/${currentHouseCode}`)).then(snap => {
+            if(snap.exists()) {
+                const houseData = snap.val();
+                houseOwner = houseData.dono;
+                document.getElementById('house-name-display').innerText = houseData.nome;
+                initMessagesListener();
+            }
+        });
+
+        function initMessagesListener() {
+            const messagesRef = ref(db, `casas/${currentHouseCode}/mensagens`);
+            let initialLoad = true;
+
+            onValue(messagesRef, (snapshot) => {
+                chatContainer.innerHTML = '';
+                let hasMessages = false;
+
+                snapshot.forEach((childSnapshot) => {
+                    hasMessages = true;
+                    const msgId = childSnapshot.key;
+                    const msgData = childSnapshot.val();
+                    renderMessage(msgId, msgData);
+                });
+
+                if (!hasMessages) {
+                    chatContainer.innerHTML = '<div style="text-align:center; color:var(--text-muted); margin-top:20px;">Envie a primeira mensagem!</div>';
+                }
+
+                chatContainer.scrollTop = chatContainer.scrollHeight;
+                if (!initialLoad) { playPop(); }
+                initialLoad = false;
+            });
+        }
+
+        function formatTime(timestamp) {
+            const date = new Date(timestamp);
+            return date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        }
+
+        function renderMessage(id, data) {
+            const isMine = data.sender === userName;
+            const isOwner = houseOwner === userName;
+            const wrapper = document.createElement('div');
+            wrapper.className = `message-wrapper ${isMine ? 'mine' : 'other'}`;
+            wrapper.id = `msg-${id}`;
+
+            let replyHtml = '';
+            if (data.replyTo) {
+                replyHtml = `
+                    <div class="quoted-reply" onclick="window.scrollToMessage('${data.replyTo.id}')">
+                        <strong>@${data.replyTo.sender}</strong>
+                        <span>${data.replyTo.text || '📷 Imagem'}</span>
+                    </div>
+                `;
+            }
+
+            let imageHtml = '';
+            if (data.image) {
+                imageHtml = `<img src="${data.image}" class="message-img" onclick="window.viewImage('${data.image}')">`;
+            }
+
+            const safeText = data.text ? data.text.replace(/</g, "&lt;").replace(/>/g, "&gt;") : "";
+            const textContentHtml = safeText ? `<div>${safeText}</div>` : '';
+
+            // Se for do próprio usuário OU se quem está olhando for o dono da casa, mostra painel admin
+            const showAdminOptions = isMine || isOwner;
+
+            wrapper.innerHTML = `
+                ${!isMine ? `<div class="sender-name">@${data.sender} ${data.sender === houseOwner ? '👑' : ''}</div>` : ''}
+                <div class="message-bubble">
+                    ${replyHtml}
+                    ${imageHtml}
+                    ${textContentHtml}
+                    <div class="message-time">
+                        ${data.edited ? '<span class="edited-tag">(editada)</span>' : ''}
+                        ${formatTime(data.timestamp)}
+                    </div>
+                </div>
+                <div class="message-actions">
+                    <button class="chat-action-btn" onclick="window.prepareReply('${id}', '${data.sender}', '${safeText.replace(/'/g, "\\'") || '📷 Imagem'}')">
+                        <i class="fas fa-reply"></i> Responder
+                    </button>
+                    ${showAdminOptions ? `
+                        <button class="chat-action-btn" onclick="window.editMessage('${id}', '${safeText.replace(/'/g, "\\'")}')">
+                            <i class="fas fa-edit"></i> Editar
+                        </button>
+                        <button class="chat-action-btn delete-btn" onclick="window.deleteMessage('${id}')">
+                            <i class="fas fa-trash"></i> Excluir
+                        </button>
+                    ` : ''}
+                </div>
+            `;
+            
+            chatContainer.appendChild(wrapper);
+        }
+
+        // Função segura para rolar até a citação original
+        window.scrollToMessage = (targetId) => {
+            const targetEl = document.getElementById(`msg-${targetId}`);
+            if (targetEl) {
+                targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            } else {
+                Swal.fire({
+                    toast: true,
+                    position: 'top',
+                    icon: 'info',
+                    title: 'A mensagem original foi excluída.',
+                    showConfirmButton: false,
+                    timer: 2500,
+                    background: '#1e1e1e',
+                    color: '#e1e1e1'
+                });
+            }
+        };
+
+        // Função global de Deleção
+        window.deleteMessage = (id) => {
+            Swal.fire({
+                title: 'Excluir Mensagem?',
+                text: "Essa ação removerá o conteúdo para todos da casa.",
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#cf6679',
+                cancelButtonColor: '#2c2c2c',
+                confirmButtonText: 'Sim, excluir',
+                cancelButtonText: 'Cancelar'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    remove(ref(db, `casas/${currentHouseCode}/mensagens/${id}`));
+                }
+            });
+        };
+
+        // Função global de Edição
+        window.editMessage = async (id, currentText) => {
+            const { value: newText } = await Swal.fire({
+                title: 'Editar Mensagem',
+                input: 'text',
+                inputValue: currentText,
+                showCancelButton: true,
+                confirmButtonColor: '#bb86fc',
+                cancelButtonColor: '#2c2c2c',
+                confirmButtonText: 'Salvar',
+                cancelButtonText: 'Cancelar',
+                inputValidator: (value) => {
+                    if (!value.trim()) return 'O texto não pode ficar em branco!';
+                }
+            });
+
+            if (newText && newText.trim() !== currentText) {
+                update(ref(db, `casas/${currentHouseCode}/mensagens/${id}`), {
+                    text: newText.trim(),
+                    edited: true
+                });
+            }
+        };
+
+        window.viewImage = (imgSrc) => {
+            Swal.fire({
+                imageUrl: imgSrc,
+                imageAlt: 'Visualização',
+                showConfirmButton: false,
+                showCloseButton: true,
+                customClass: { popup: 'swal-image-view' }
+            });
+        };
+
+        window.prepareReply = (id, sender, text) => {
+            replyingTo = { id, sender, text };
+            document.getElementById('reply-banner').style.display = 'flex';
+            document.getElementById('reply-user').innerText = `Respondendo a @${sender}`;
+            document.getElementById('reply-text').innerText = text;
+            messageInput.focus();
+        };
+
+        window.cancelReply = () => {
+            replyingTo = null;
+            document.getElementById('reply-banner').style.display = 'none';
+        };
+
+        function sendMessage() {
+            const text = messageInput.value.trim();
+            if (!text) return;
+            executeSend(text, null);
+        }
+
+        function executeSend(text, base64Image) {
+            const newMsg = {
+                sender: userName,
+                timestamp: Date.now()
+            };
+
+            if (text) newMsg.text = text;
+            if (base64Image) newMsg.image = base64Image;
+            if (replyingTo) newMsg.replyTo = replyingTo;
+
+            sendBtn.disabled = true;
+            push(ref(db, `casas/${currentHouseCode}/mensagens`), newMsg).then(() => {
+                messageInput.value = '';
+                cancelReply();
+                sendBtn.disabled = false;
+                messageInput.focus();
+            }).catch(err => {
+                console.error(err);
+                sendBtn.disabled = false;
+            });
+        }
+
+        imageInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            Swal.fire({
+                title: 'Enviando imagem...',
+                allowOutsideClick: false,
+                didOpen: () => { Swal.showLoading(); }
+            });
+
+            const reader = new FileReader();
+            reader.onload = function (event) {
+                const img = new Image();
+                img.onload = function () {
+                    const canvas = document.createElement('canvas');
+                    let width = img.width;
+                    let height = img.height;
+
+                    const MAX_WIDTH = 900;
+                    if (width > MAX_WIDTH) {
+                        height = Math.round((height * MAX_WIDTH) / width);
+                        width = MAX_WIDTH;
+                    }
+
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+
+                    const compressedBase64 = canvas.toDataURL('image/jpeg', 0.7);
+                    
+                    Swal.close();
+                    executeSend(null, compressedBase64);
+                    imageInput.value = ''; 
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        sendBtn.addEventListener('click', sendMessage);
+        messageInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') sendMessage();
+        });
+
+    </script>
+    <script>
+        const themeToggle = document.getElementById('theme-toggle');
+        function updateThemeToggle() {
+            const isDark = document.documentElement.dataset.theme === 'dark';
+            themeToggle.innerHTML = `<i class="fas fa-${isDark ? 'sun' : 'moon'}"></i>`;
+            themeToggle.setAttribute('aria-label', isDark ? 'Ativar tema claro' : 'Ativar tema escuro');
+            themeToggle.title = isDark ? 'Ativar tema claro' : 'Ativar tema escuro';
+            themeToggle.setAttribute('aria-pressed', String(isDark));
+        }
+        updateThemeToggle();
+        themeToggle.addEventListener('click', () => {
+            const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+            document.documentElement.dataset.theme = theme;
+            localStorage.setItem('casa-theme', theme);
+            updateThemeToggle();
+        });
+    </script>
+    <script>
+        (() => {
+            const duration = 260;
+            const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            let audioContext = null;
+            const soundPresets = {
+                click: { duration: 0.055, volume: 0.025, notes: [{ frequency: 560, delay: 0 }] },
+                confirm: { duration: 0.08, volume: 0.018, notes: [{ frequency: 660, delay: 0 }] },
+                transition: { duration: 0.2, volume: 0.025, notes: [{ frequency: 480, delay: 0 }] }
+            };
+            function playUiSound(type) {
+                const preset = soundPresets[type];
+                if (!preset || !AudioContextClass) return;
+                audioContext = audioContext || new AudioContextClass();
+                if (audioContext.state === 'suspended') {
+                    audioContext.resume().catch((error) => console.error('Não foi possível iniciar o áudio:', error));
+                }
+                const now = audioContext.currentTime;
+                preset.notes.forEach(({ frequency, delay }) => {
+                    const startAt = now + delay;
+                    const endAt = startAt + preset.duration;
+                    const oscillator = audioContext.createOscillator();
+                    const gain = audioContext.createGain();
+                    oscillator.type = 'sine';
+                    oscillator.frequency.setValueAtTime(frequency, startAt);
+                    oscillator.frequency.exponentialRampToValueAtTime(frequency * (type === 'transition' ? 0.42 : 0.94), endAt);
+                    gain.gain.setValueAtTime(0.0001, startAt);
+                    gain.gain.linearRampToValueAtTime(preset.volume, startAt + 0.012);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, endAt);
+                    oscillator.connect(gain);
+                    gain.connect(audioContext.destination);
+                    oscillator.start(startAt);
+                    oscillator.stop(endAt + 0.01);
+                });
+            }
+            window.casaPlaySound = playUiSound;
+            document.addEventListener('click', (event) => {
+                const target = event.target instanceof Element
+                    ? event.target.closest('button, a[href], [role="button"], [onclick], [tabindex="0"], input[type="checkbox"], input[type="radio"], input[type="range"], select, summary')
+                    : null;
+                if (target && !target.matches(':disabled') && target.getAttribute('aria-disabled') !== 'true') playUiSound('click');
+            });
+            document.addEventListener('change', (event) => {
+                const target = event.target;
+                const hasEditableValue = target instanceof HTMLInputElement && !/^(button|submit|reset|checkbox|radio|range)$/i.test(target.type);
+                if (hasEditableValue || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) playUiSound('confirm');
+            });
+            function navigateTo(url) {
+                if (document.body.classList.contains('page-leaving-right') || document.body.classList.contains('page-leaving-left')) return;
+                const destination = new URL(url, window.location.href);
+                playUiSound('transition');
+                if (reducedMotion.matches) {
+                    window.location.assign(destination.href);
+                    return;
+                }
+                const isIndexPage = window.location.pathname.toLowerCase().endsWith('/index.html');
+                const isIndexDestination = destination.pathname.toLowerCase().endsWith('/index.html');
+                const direction = isIndexPage && !isIndexDestination ? 'right' : isIndexDestination ? 'left' : 'right';
+                localStorage.setItem('casa-page-transition', `${direction}:${Date.now()}`);
+                document.documentElement.removeAttribute('data-page-enter');
+                document.body.classList.add(`page-leaving-${direction}`);
+                window.setTimeout(() => window.location.assign(destination.href), duration);
+            }
+            window.navigateTo = navigateTo;
+            window.navigateBack = (event) => {
+                event.preventDefault();
+                playUiSound('transition');
+                if (reducedMotion.matches) {
+                    window.history.back();
+                    return;
+                }
+                if (document.body.classList.contains('page-leaving-right') || document.body.classList.contains('page-leaving-left')) return;
+                localStorage.setItem('casa-page-transition', `left:${Date.now()}`);
+                document.documentElement.removeAttribute('data-page-enter');
+                document.body.classList.add('page-leaving-left');
+                window.setTimeout(() => window.history.back(), duration);
+            };
+            document.addEventListener('click', (event) => {
+                const clicked = event.target instanceof Element ? event.target : null;
+                const link = clicked ? clicked.closest('a[href]') : null;
+                if (!link || event.defaultPrevented || link.hasAttribute('download') || (link.target && link.target !== '_self') ||
+                    event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                const destination = new URL(link.href, window.location.href);
+                if (destination.protocol !== window.location.protocol ||
+                    (destination.protocol !== 'file:' && destination.origin !== window.location.origin) ||
+                    (destination.pathname === window.location.pathname && destination.search === window.location.search)) return;
+                event.preventDefault();
+                navigateTo(destination.href);
+            });
+        })();
+    </script>
+</body>
+</html>
+

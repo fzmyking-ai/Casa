@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Tarefas da Casa</title>
+    <script>
+        const documentRoot = document.documentElement;
+        documentRoot.dataset.theme = localStorage.getItem('casa-theme') === 'dark' ? 'dark' : 'light';
+        const savedPageTransition = localStorage.getItem('casa-page-transition');
+        if (savedPageTransition) {
+            const [direction, timestamp] = savedPageTransition.split(':');
+            if ((direction === 'left' || direction === 'right') && Date.now() - Number(timestamp) < 3000) {
+                documentRoot.dataset.pageEnter = direction;
+            }
+            localStorage.removeItem('casa-page-transition');
+        }
+    </script>
+    
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        :root {
+            --bg-color: #121212;
+            --surface-color: #1e1e1e;
+            --primary-color: #bb86fc;
+            --secondary-color: #03dac6;
+            --tarefas-color: #03dac6; /* Cor temática dessa tela */
+            --error-color: #cf6679;
+            --text-color: #e1e1e1;
+            --text-muted: #888888;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            padding-bottom: 90px;
+        }
+
+        header {
+            background-color: var(--surface-color);
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+
+        header h1 {
+            font-size: 1.2rem;
+            color: var(--tarefas-color);
+            text-align: center;
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .house-subtitle {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .header-btn {
+            background: none;
+            border: none;
+            color: var(--text-color);
+            font-size: 1.2rem;
+            cursor: pointer;
+            padding: 5px;
+            transition: color 0.2s;
+        }
+
+        .header-btn:hover { color: var(--tarefas-color); }
+
+        .container {
+            padding: 15px;
+            max-width: 600px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        /* Sessão de cada Membro */
+        .member-section {
+            background-color: transparent;
+            animation: slideIn 0.3s ease-out forwards;
+        }
+
+        .member-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 1.1rem;
+            color: var(--primary-color);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            padding-bottom: 8px;
+            margin-bottom: 10px;
+        }
+
+        .task-list {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .task-card {
+            background-color: var(--surface-color);
+            border-radius: 12px;
+            padding: 12px 15px;
+            display: flex;
+            align-items: center;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            transition: transform 0.2s, opacity 0.3s;
+            border-left: 4px solid var(--tarefas-color);
+        }
+
+        .task-card.completed {
+            opacity: 0.5;
+            border-left-color: var(--text-muted);
+        }
+
+        .task-card.completed .task-name {
+            text-decoration: line-through;
+            color: var(--text-muted);
+        }
+
+        /* Custom Checkbox Nativão */
+        .task-checkbox {
+            width: 22px;
+            height: 22px;
+            margin-right: 15px;
+            accent-color: var(--tarefas-color);
+            cursor: pointer;
+        }
+
+        .task-info {
+            display: flex;
+            flex-direction: column;
+            flex-grow: 1;
+        }
+
+        .task-name {
+            font-size: 1.1rem;
+            font-weight: 600;
+        }
+
+        .task-meta {
+            display: flex;
+            gap: 6px;
+            margin-top: 5px;
+            flex-wrap: wrap;
+        }
+
+        .badge {
+            background-color: rgba(3, 218, 198, 0.15);
+            color: var(--tarefas-color);
+            font-size: 0.7rem;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+        
+        .badge.unica {
+            background-color: rgba(207, 102, 121, 0.15);
+            color: var(--error-color);
+        }
+
+        .btn-delete-task {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            font-size: 1.1rem;
+            cursor: pointer;
+            padding: 5px;
+            transition: color 0.2s;
+        }
+
+        .btn-delete-task:hover { color: var(--error-color); }
+
+        .bottom-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            padding: 15px;
+            background: linear-gradient(transparent, rgba(18, 18, 18, 0.9) 30%);
+            display: flex;
+            justify-content: center;
+            pointer-events: none;
+        }
+
+        .fab {
+            pointer-events: auto;
+            background-color: var(--tarefas-color);
+            color: #000;
+            border: none;
+            border-radius: 30px;
+            padding: 15px 25px;
+            font-size: 1rem;
+            font-weight: bold;
+            box-shadow: 0 4px 10px rgba(3, 218, 198, 0.4);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            transition: transform 0.1s, background-color 0.3s;
+        }
+
+        .fab:active { transform: scale(0.95); }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Estilos pro Modal do SweetAlert2 */
+        .swal2-popup {
+            background: var(--surface-color) !important;
+            color: var(--text-color) !important;
+            border-radius: 15px !important;
+        }
+        .swal2-input, .swal2-select {
+            color: var(--text-color) !important;
+            background: var(--bg-color) !important;
+            border: 1px solid #333 !important;
+        }
+        .swal2-input::placeholder { color: var(--text-muted); }
+        
+        /* Grid de dias da semana Nativos */
+        .days-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 15px;
+            padding: 10px;
+            background: var(--bg-color);
+            border-radius: 8px;
+            text-align: left;
+        }
+        .days-grid label {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 0.9rem;
+            color: var(--text-color);
+            cursor: pointer;
+        }
+        .days-grid input[type="checkbox"] {
+            accent-color: var(--tarefas-color);
+            width: 16px;
+            height: 16px;
+        }
+
+        .empty-state {
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 0.9rem;
+            padding: 10px;
+            font-style: italic;
+        }
+
+        :root {
+            color-scheme: dark;
+            --bg-color: #0b1020;
+            --surface-color: #151d31;
+            --primary-color: #a78bfa;
+            --secondary-color: #5eead4;
+            --tarefas-color: #5eead4;
+            --error-color: #fb7185;
+            --text-color: #f1f5f9;
+            --text-muted: #9aa8bd;
+        }
+        html { scroll-behavior: smooth; }
+        body {
+            background:
+                radial-gradient(850px 540px at 5% -10%, rgba(139,92,246,.14), transparent 62%),
+                radial-gradient(700px 500px at 100% 100%, rgba(45,212,191,.07), transparent 65%),
+                var(--bg-color);
+        }
+        header {
+            background: rgba(13,19,34,.86);
+            border-bottom: 1px solid rgba(148,163,184,.14);
+            box-shadow: 0 12px 36px rgba(0,0,0,.24);
+            backdrop-filter: blur(18px);
+        }
+        header h1 { color: #5eead4; }
+        .house-subtitle { letter-spacing: .035em; }
+        .header-btn {
+            width: 42px;
+            height: 42px;
+            border: 1px solid rgba(148,163,184,.12);
+            border-radius: 14px;
+            background: rgba(255,255,255,.035);
+        }
+        .header-btn:hover { background: rgba(94,234,212,.1); }
+        .container { max-width: 760px; padding: 22px 18px 110px; gap: 18px; }
+        .member-section {
+            padding: 18px;
+            border: 1px solid rgba(148,163,184,.14);
+            border-radius: 20px;
+            background: linear-gradient(145deg, rgba(22,31,51,.88), rgba(15,23,42,.92));
+            box-shadow: 0 12px 32px rgba(0,0,0,.2);
+        }
+        .member-header { color: #c4b5fd; border-color: rgba(148,163,184,.16); }
+        .task-list { gap: 9px; }
+        .task-card {
+            padding: 14px 16px;
+            border: 1px solid rgba(148,163,184,.12);
+            border-left: 3px solid var(--tarefas-color);
+            border-radius: 14px;
+            background: linear-gradient(145deg, rgba(29,40,63,.95), rgba(20,29,47,.95));
+            box-shadow: 0 7px 18px rgba(0,0,0,.16);
+        }
+        .task-card:hover { transform: translateY(-1px); }
+        .task-name { font-size: 1rem; }
+        .badge { border-radius: 999px; padding: 4px 9px; background: rgba(94,234,212,.12); }
+        .badge.unica { background: rgba(251,113,133,.12); }
+        .task-checkbox { accent-color: var(--tarefas-color); }
+        .bottom-bar { background: linear-gradient(transparent, rgba(11,16,32,.94) 35%); backdrop-filter: blur(12px); }
+        .fab {
+            border-radius: 16px;
+            background: linear-gradient(135deg,#99f6e4,#2dd4bf);
+            box-shadow: 0 10px 26px rgba(45,212,191,.22);
+        }
+        .fab:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgba(45,212,191,.32); }
+        .swal2-popup { background: linear-gradient(150deg,#1a2440,#121a2d) !important; border: 1px solid rgba(148,163,184,.2) !important; }
+        .swal2-input, .swal2-select { border-color: rgba(148,163,184,.3) !important; border-radius: 12px !important; }
+        .days-grid { background: rgba(8,13,25,.7); border: 1px solid rgba(148,163,184,.14); border-radius: 14px; }
+        .empty-state { padding: 18px; border-radius: 14px; background: rgba(255,255,255,.025); }
+        button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--secondary-color); outline-offset: 3px; }
+        @media (max-width: 520px) {
+            .container { padding: 16px 14px 105px; gap: 14px; }
+            .member-section { padding: 14px; border-radius: 17px; }
+            .task-card { padding: 12px; }
+            header { padding: 12px 14px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: .01ms !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
+        }
+
+        :root {
+            color-scheme: light;
+            --bg-color: #f4f6fb;
+            --surface-color: #ffffff;
+            --primary-color: #6554a4;
+            --secondary-color: #16877d;
+            --tarefas-color: #16877d;
+            --error-color: #c94f66;
+            --text-color: #20283a;
+            --text-muted: #68758a;
+        }
+        body { background: radial-gradient(800px 440px at 10% -15%, #e8eaff, transparent 70%), #f4f6fb; }
+        header { background: rgba(255,255,255,.92); border-bottom: 1px solid #e6e9f0; box-shadow: 0 5px 18px rgba(32,40,58,.06); backdrop-filter: blur(14px); }
+        header h1 { color: #16877d; }
+        .house-subtitle { color: #78849a; }
+        .header-btn { color: #48546a; background: #f5f6fa; border-color: #e7eaf1; }
+        .header-btn:hover { color: #16877d; background: #eaf6f3; }
+        .member-section { background: #fff; border: 1px solid #e5e8f0; border-radius: 18px; padding: 17px; box-shadow: 0 7px 20px rgba(32,40,58,.055); }
+        .member-header { color: #6554a4; border-color: #e8ebf2; }
+        .task-card { background: #fff; border: 1px solid #e6eaf0; border-left: 3px solid #16877d; box-shadow: 0 4px 12px rgba(32,40,58,.045); }
+        .task-card:hover { background: #fcfdfd; }
+        .task-card.completed { background: #f8fafb; }
+        .badge { color: #16766e; background: #eaf6f3; }
+        .badge.unica { color: #b94a60; background: #fff0f2; }
+        .bottom-bar { background: linear-gradient(transparent, rgba(244,246,251,.96) 38%); }
+        .fab { color: #fff; background: #16877d; box-shadow: 0 6px 16px rgba(22,135,125,.18); }
+        .fab:hover { background: #11766d; box-shadow: 0 8px 20px rgba(22,135,125,.22); }
+        .swal2-popup { background: #fff !important; color: var(--text-color) !important; border: 1px solid #e5e8f0 !important; }
+        .swal2-input, .swal2-select { color: var(--text-color) !important; background: #f8f9fc !important; border-color: #d8dce7 !important; }
+        .days-grid { background: #f8f9fc; border: 1px solid #e5e8f0; }
+        .empty-state { background: #fff; border: 1px dashed #d8dce7; }
+        @media (max-width: 520px) {
+            .member-section { padding: 13px; box-shadow: 0 4px 14px rgba(32,40,58,.05); }
+            .task-card { box-shadow: 0 3px 9px rgba(32,40,58,.04); }
+        }
+        .theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border: 1px solid #e7eaf1; border-radius: 14px; background: #f5f6fa; color: #48546a; cursor: pointer; font-size: 1rem; }
+        .theme-toggle:hover { color: #16877d; background: #eaf6f3; }
+        html[data-theme="dark"] {
+            color-scheme: dark;
+            --bg-color: #0b1020;
+            --surface-color: #151d31;
+            --primary-color: #a78bfa;
+            --secondary-color: #5eead4;
+            --tarefas-color: #5eead4;
+            --error-color: #fb7185;
+            --text-color: #f1f5f9;
+            --text-muted: #9aa8bd;
+        }
+        html[data-theme="dark"] body { background: radial-gradient(850px 540px at 5% -10%,rgba(139,92,246,.14),transparent 62%),radial-gradient(700px 500px at 100% 100%,rgba(45,212,191,.07),transparent 65%),var(--bg-color); }
+        html[data-theme="dark"] header { background: rgba(13,19,34,.9); border-color: rgba(148,163,184,.14); box-shadow: 0 12px 36px rgba(0,0,0,.24); }
+        html[data-theme="dark"] header h1 { color: #5eead4; }
+        html[data-theme="dark"] .house-subtitle { color: #9aa8bd; }
+        html[data-theme="dark"] .header-btn, html[data-theme="dark"] .theme-toggle { color: #f1f5f9; background: rgba(255,255,255,.035); border-color: rgba(148,163,184,.18); }
+        html[data-theme="dark"] .header-btn:hover, html[data-theme="dark"] .theme-toggle:hover { color: #5eead4; background: rgba(94,234,212,.1); }
+        html[data-theme="dark"] .member-section { background: linear-gradient(145deg,rgba(22,31,51,.88),rgba(15,23,42,.92)); border-color: rgba(148,163,184,.14); box-shadow: 0 12px 32px rgba(0,0,0,.2); }
+        html[data-theme="dark"] .member-header { color: #c4b5fd; border-color: rgba(148,163,184,.16); }
+        html[data-theme="dark"] .task-card { color: #f1f5f9; background: linear-gradient(145deg,rgba(29,40,63,.95),rgba(20,29,47,.95)); border-color: rgba(148,163,184,.12); border-left-color: #5eead4; box-shadow: 0 7px 18px rgba(0,0,0,.16); }
+        html[data-theme="dark"] .task-card.completed { background: rgba(20,29,47,.7); }
+        html[data-theme="dark"] .badge { color: #5eead4; background: rgba(94,234,212,.12); }
+        html[data-theme="dark"] .badge.unica { color: #fb7185; background: rgba(251,113,133,.12); }
+        html[data-theme="dark"] .btn-delete-task { color: #9aa8bd; }
+        html[data-theme="dark"] .bottom-bar { background: linear-gradient(transparent,rgba(11,16,32,.94) 35%); }
+        html[data-theme="dark"] .fab { color: #062b2b; background: linear-gradient(135deg,#99f6e4,#2dd4bf); }
+        html[data-theme="dark"] .swal2-popup { background: linear-gradient(150deg,#1a2440,#121a2d) !important; color: #f1f5f9 !important; border-color: rgba(148,163,184,.2) !important; }
+        html[data-theme="dark"] .swal2-input, html[data-theme="dark"] .swal2-select { color: #f1f5f9 !important; background: rgba(8,13,25,.84) !important; border-color: rgba(148,163,184,.3) !important; }
+        html[data-theme="dark"] .days-grid { color: #f1f5f9; background: rgba(8,13,25,.7); border-color: rgba(148,163,184,.14); }
+        html[data-theme="dark"] .empty-state { color: #9aa8bd; background: rgba(255,255,255,.025); border-color: rgba(148,163,184,.3); }
+        html { overflow-x: hidden; background: var(--bg-color); }
+        body { animation: casa-page-enter 220ms ease-out both; }
+        body.page-leaving-right { animation: casa-page-leave-right 260ms cubic-bezier(.55,.06,.68,.19) forwards; pointer-events: none; }
+        body.page-leaving-left { animation: casa-page-leave-left 260ms cubic-bezier(.55,.06,.68,.19) forwards; pointer-events: none; }
+        html[data-page-enter="right"] body { animation: casa-page-enter-right 260ms cubic-bezier(.22,.61,.36,1) both; }
+        html[data-page-enter="left"] body { animation: casa-page-enter-left 260ms cubic-bezier(.22,.61,.36,1) both; }
+        @keyframes casa-page-enter { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes casa-page-enter-right { from { opacity: .9; transform: translateX(100vw); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes casa-page-enter-left { from { opacity: .9; transform: translateX(-100vw); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes casa-page-leave-right { to { opacity: .9; transform: translateX(100vw); } }
+        @keyframes casa-page-leave-left { to { opacity: .9; transform: translateX(-100vw); } }
+        @media (prefers-reduced-motion: reduce) { body, body.page-leaving-right, body.page-leaving-left { animation: none !important; } }
+        .swal2-container.swal2-backdrop-show { background: rgba(22,31,51,.42) !important; backdrop-filter: blur(7px); }
+        .swal2-popup { width: min(30rem, calc(100vw - 28px)) !important; padding: 1.7rem !important; border: 1px solid rgba(101,84,164,.16) !important; border-radius: 24px !important; background: linear-gradient(90deg,var(--primary-color),var(--secondary-color)) top/100% 3px no-repeat, linear-gradient(155deg,#fff,#f8f9fd) !important; color: var(--text-color) !important; box-shadow: 0 28px 80px rgba(32,40,58,.22) !important; }
+        .swal2-title { margin: 0 0 .45rem !important; padding: 0 !important; color: var(--text-color) !important; font-size: clamp(1.35rem,4vw,1.7rem) !important; font-weight: 750 !important; letter-spacing: -.03em !important; }
+        .swal2-html-container { margin: .55rem 0 0 !important; color: var(--text-muted) !important; font-size: .96rem !important; line-height: 1.55 !important; }
+        .swal2-input, .swal2-textarea, .swal2-select { width: 100% !important; max-width: 100% !important; margin: .75rem 0 0 !important; border: 1px solid #dfe3ec !important; border-radius: 13px !important; background: #f7f8fc !important; color: var(--text-color) !important; box-shadow: none !important; font-size: .97rem !important; }
+        .swal2-input { height: 48px !important; padding: 0 14px !important; }
+        .swal2-textarea { min-height: 104px !important; padding: 12px 14px !important; }
+        .swal2-input::placeholder, .swal2-textarea::placeholder { color: #8993a5 !important; }
+        .swal2-input:focus, .swal2-textarea:focus, .swal2-select:focus { border-color: var(--primary-color) !important; box-shadow: 0 0 0 4px color-mix(in srgb,var(--primary-color) 14%,transparent) !important; }
+        .swal2-validation-message { margin: .85rem auto 0 !important; border-radius: 12px !important; background: rgba(201,79,102,.1) !important; color: var(--error-color) !important; }
+        .swal2-actions { width: 100%; margin: 1.35rem auto 0 !important; gap: .65rem !important; }
+        .swal2-styled { min-height: 44px !important; margin: 0 !important; padding: .75rem 1.15rem !important; border-radius: 12px !important; font-size: .92rem !important; font-weight: 700 !important; box-shadow: 0 5px 14px rgba(32,40,58,.12) !important; transition: transform .16s ease,filter .16s ease !important; }
+        .swal2-styled:hover { transform: translateY(-1px); filter: brightness(1.04); }
+        .swal2-styled:focus { box-shadow: 0 0 0 3px rgba(101,84,164,.18) !important; }
+        .swal2-styled.swal2-cancel { border: 1px solid #e0e4ed !important; background: #f0f2f7 !important; color: #566176 !important; }
+        .swal2-close { width: 34px !important; height: 34px !important; border-radius: 10px !important; color: var(--text-muted) !important; font-size: 1.5rem !important; }
+        .swal2-close:hover { background: #f1f2f7 !important; color: var(--text-color) !important; }
+        .swal2-icon { margin: .3rem auto .7rem !important; }
+        .swal2-toast { border: 1px solid rgba(101,84,164,.14) !important; border-radius: 16px !important; box-shadow: 0 18px 48px rgba(27,35,55,.2) !important; }
+        html[data-theme="dark"] .swal2-container.swal2-backdrop-show { background: rgba(3,8,18,.68) !important; }
+        html[data-theme="dark"] .swal2-popup { border-color: rgba(148,163,184,.18) !important; background: linear-gradient(90deg,var(--primary-color),var(--secondary-color)) top/100% 3px no-repeat, linear-gradient(155deg,#1d2841,#111827) !important; color: #f1f5f9 !important; box-shadow: 0 30px 90px rgba(0,0,0,.5) !important; }
+        html[data-theme="dark"] .swal2-title { color: #f1f5f9 !important; }
+        html[data-theme="dark"] .swal2-html-container { color: #aab7ca !important; }
+        html[data-theme="dark"] .swal2-input, html[data-theme="dark"] .swal2-textarea, html[data-theme="dark"] .swal2-select { border-color: rgba(148,163,184,.28) !important; background: rgba(8,13,25,.75) !important; color: #f1f5f9 !important; }
+        html[data-theme="dark"] .swal2-input::placeholder, html[data-theme="dark"] .swal2-textarea::placeholder { color: #8998ae !important; }
+        html[data-theme="dark"] .swal2-styled.swal2-cancel { border-color: rgba(148,163,184,.2) !important; background: #26334c !important; color: #e2e8f0 !important; }
+        html[data-theme="dark"] .swal2-close:hover { background: rgba(255,255,255,.08) !important; color: #f1f5f9 !important; }
+        html[data-theme="dark"] .swal2-toast { border-color: rgba(148,163,184,.18) !important; background: linear-gradient(155deg,#1d2841,#111827) !important; color: #f1f5f9 !important; }
+        @media (max-width: 520px) { .swal2-popup { padding: 1.5rem 1.15rem !important; border-radius: 20px !important; } .swal2-actions { gap: .5rem !important; } .swal2-styled { flex: 1; padding-right: .8rem !important; padding-left: .8rem !important; } }
+        .swal2-container { overflow-y: auto !important; padding: 12px !important; }
+        .swal2-popup { max-height: calc(100vh - 24px) !important; overflow-y: auto !important; overscroll-behavior: contain; }
+        @supports (height: 100dvh) { .swal2-popup { max-height: calc(100dvh - 24px) !important; } }
+        @media (max-height: 520px) {
+            .swal2-popup { padding: 1rem !important; border-radius: 18px !important; }
+            .swal2-title { margin-bottom: .3rem !important; font-size: 1.25rem !important; }
+            .swal2-html-container { margin-top: .3rem !important; }
+            .swal2-icon { width: 3.5em !important; height: 3.5em !important; margin: .2rem auto .35rem !important; }
+            .swal2-input { height: 42px !important; margin-top: .45rem !important; }
+            .swal2-actions { margin-top: .7rem !important; }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <button class="header-btn" onclick="navigateTo('index.html')"><i class="fas fa-arrow-left"></i></button>
+        <h1>
+            <span><i class="fas fa-clipboard-list"></i> Tarefas</span>
+            <span class="house-subtitle" id="house-name-display">Carregando...</span>
+        </h1>
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Ativar tema escuro"><i class="fas fa-moon"></i></button>
+    </header>
+
+    <div class="container" id="container-tarefas">
+        </div>
+
+    <div class="bottom-bar">
+        <button id="btn-add-task" class="fab"><i class="fas fa-plus"></i> Nova Tarefa</button>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getDatabase, ref, onValue, push, update, remove } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+        // Substitua pelas suas credenciais se não estiverem puxando sozinhas
+        const firebaseConfig = {
+            apiKey: "AIzaSyAI-dHKJYJVOHknaQCWaNsKlRiLTmdWNTg",
+            authDomain: "lista-de-compras-e744f.firebaseapp.com",
+            databaseURL: "https://lista-de-compras-e744f-default-rtdb.firebaseio.com",
+            projectId: "lista-de-compras-e744f",
+            storageBucket: "lista-de-compras-e744f.firebasestorage.app",
+            messagingSenderId: "839320575020",
+            appId: "1:839320575020:web:b58a4470506688a1418589",
+            measurementId: "G-G17ZN6YWGZ"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        const currentHouseCode = localStorage.getItem('houseCode');
+        const userName = localStorage.getItem('userName');
+        
+        let houseMembers = [];
+        let todasTarefas = {};
+
+        // Redireciona pro hub se não estiver logado
+        if (!currentHouseCode || !userName) {
+            navigateTo('index.html');
+        }
+
+        // Sons
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(type) {
+            const presets = {
+                click: { duration: 0.055, volume: 0.025, notes: [{ frequency: 560, delay: 0 }] },
+                success: { duration: 0.16, volume: 0.045, notes: [{ frequency: 523, delay: 0 }, { frequency: 659, delay: 0.075 }] },
+                delete: { duration: 0.13, volume: 0.03, notes: [{ frequency: 330, delay: 0 }, { frequency: 247, delay: 0.07 }] }
+            };
+            const preset = presets[type];
+            if (!preset) return;
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const now = audioCtx.currentTime;
+            preset.notes.forEach(({ frequency, delay }) => {
+                const startAt = now + delay;
+                const endAt = startAt + preset.duration;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(frequency, startAt);
+                osc.frequency.exponentialRampToValueAtTime(frequency * 0.94, endAt);
+                gain.gain.setValueAtTime(0.0001, startAt);
+                gain.gain.linearRampToValueAtTime(preset.volume, startAt + 0.012);
+                gain.gain.exponentialRampToValueAtTime(0.0001, endAt);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(startAt);
+                osc.stop(endAt + 0.01);
+            });
+        }
+
+        // Carrega dados da casa (Nome e Membros)
+        onValue(ref(db, `casas/${currentHouseCode}`), (snapshot) => {
+            if (snapshot.exists()) {
+                const data = snapshot.val();
+                document.getElementById('house-name-display').innerText = data.nome;
+                houseMembers = data.membros ? Object.keys(data.membros) : [];
+                renderTasks(); // Re-renderiza as sessões caso um membro entre/saia
+            } else {
+                navigateTo('index.html');
+            }
+        });
+
+        // Carrega as tarefas
+        onValue(ref(db, `casas/${currentHouseCode}/tarefas`), (snapshot) => {
+            todasTarefas = snapshot.val() || {};
+            renderTasks();
+        });
+
+        // Função para desenhar a tela
+        function renderTasks() {
+            const container = document.getElementById('container-tarefas');
+            container.innerHTML = '';
+
+            if (houseMembers.length === 0) return;
+
+            houseMembers.forEach(membro => {
+                // Filtra as tarefas que pertencem a esse membro
+                const tarefasDoMembro = Object.entries(todasTarefas).filter(([key, task]) => task.responsavel === membro);
+
+                const section = document.createElement('div');
+                section.className = 'member-section';
+                
+                let listHtml = `<ul class="task-list">`;
+                
+                if (tarefasDoMembro.length === 0) {
+                    listHtml += `<div class="empty-state">Nenhuma tarefa para ${membro} 🎉</div>`;
+                } else {
+                    tarefasDoMembro.forEach(([key, task]) => {
+                        // Gera as tags de dias ou tag de "Uma vez"
+                        let badges = '';
+                        if (task.tipo === 'unica') {
+                            badges = `<span class="badge unica">Uma vez só</span>`;
+                        } else if (task.dias && task.dias.length > 0) {
+                            badges = task.dias.map(d => `<span class="badge">${d}</span>`).join('');
+                        } else {
+                            badges = `<span class="badge">Sempre</span>`;
+                        }
+
+                        listHtml += `
+                            <li class="task-card ${task.concluida ? 'completed' : ''}">
+                                <input type="checkbox" class="task-checkbox" 
+                                    ${task.concluida ? 'checked' : ''} 
+                                    onchange="window.toggleTask('${key}', this.checked)">
+                                <div class="task-info">
+                                    <span class="task-name">${task.nome}</span>
+                                    <div class="task-meta">${badges}</div>
+                                </div>
+                                <button class="btn-delete-task" onclick="window.deleteTask('${key}')">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </li>
+                        `;
+                    });
+                }
+                
+                listHtml += `</ul>`;
+
+                section.innerHTML = `
+                    <div class="member-header">
+                        <i class="fas fa-user-circle"></i> ${membro} ${membro === userName ? '(Você)' : ''}
+                    </div>
+                    ${listHtml}
+                `;
+                
+                container.appendChild(section);
+            });
+        }
+
+        // Alternar conclusão da tarefa
+        window.toggleTask = (key, isChecked) => {
+            update(ref(db, `casas/${currentHouseCode}/tarefas/${key}`), {
+                concluida: isChecked
+            });
+        };
+
+        // Deletar tarefa
+        window.deleteTask = (key) => {
+            Swal.fire({
+                title: 'Excluir Tarefa?',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#cf6679',
+                confirmButtonText: 'Sim'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    remove(ref(db, `casas/${currentHouseCode}/tarefas/${key}`));
+                    playSound('delete');
+                }
+            });
+        };
+
+        // Adicionar nova tarefa
+        document.getElementById('btn-add-task').addEventListener('click', () => {
+            // Cria as opções do Select com base nos membros da casa
+            const optionsMembros = houseMembers.map(m => `<option value="${m}" ${m === userName ? 'selected' : ''}>${m}</option>`).join('');
+
+            Swal.fire({
+                title: 'Nova Tarefa',
+                html: `
+                    <input id="swal-t-nome" class="swal2-input" placeholder="O que precisa ser feito?">
+                    
+                    <select id="swal-t-membro" class="swal2-select" style="width: 80%; max-width: 100%;">
+                        ${optionsMembros}
+                    </select>
+
+                    <div style="text-align: left; margin: 15px 10%; display: flex; align-items: center; gap: 10px;">
+                        <input type="checkbox" id="swal-t-unica" checked style="width: 20px; height: 20px; accent-color: var(--tarefas-color);">
+                        <label for="swal-t-unica" style="color: var(--text-color);">É só uma vez?</label>
+                    </div>
+
+                    <div id="swal-t-dias" class="days-grid" style="display: none;">
+                        <label><input type="checkbox" value="Seg"> Seg</label>
+                        <label><input type="checkbox" value="Ter"> Ter</label>
+                        <label><input type="checkbox" value="Qua"> Qua</label>
+                        <label><input type="checkbox" value="Qui"> Qui</label>
+                        <label><input type="checkbox" value="Sex"> Sex</label>
+                        <label><input type="checkbox" value="Sáb"> Sáb</label>
+                        <label><input type="checkbox" value="Dom"> Dom</label>
+                    </div>
+                `,
+                didOpen: () => {
+                    // Lógica para mostrar/esconder os dias da semana nativamente
+                    const cbUnica = document.getElementById('swal-t-unica');
+                    const divDias = document.getElementById('swal-t-dias');
+                    
+                    cbUnica.addEventListener('change', (e) => {
+                        if (e.target.checked) {
+                            divDias.style.display = 'none';
+                        } else {
+                            divDias.style.display = 'grid';
+                        }
+                    });
+                },
+                showCancelButton: true,
+                confirmButtonText: 'Criar Tarefa',
+                confirmButtonColor: '#03dac6',
+                preConfirm: () => {
+                    const nome = document.getElementById('swal-t-nome').value;
+                    const responsavel = document.getElementById('swal-t-membro').value;
+                    const unica = document.getElementById('swal-t-unica').checked;
+                    
+                    if (!nome) {
+                        Swal.showValidationMessage('A tarefa precisa de um nome!');
+                        return false;
+                    }
+
+                    let dias = [];
+                    if (!unica) {
+                        // Coleta os dias selecionados nativamente
+                        const checkboxes = document.querySelectorAll('#swal-t-dias input[type="checkbox"]:checked');
+                        checkboxes.forEach(cb => dias.push(cb.value));
+                        
+                        if (dias.length === 0) {
+                            Swal.showValidationMessage('Selecione pelo menos um dia da semana!');
+                            return false;
+                        }
+                    }
+
+                    return { nome, responsavel, tipo: unica ? 'unica' : 'recorrente', dias };
+                }
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    const t = result.value;
+                    push(ref(db, `casas/${currentHouseCode}/tarefas`), {
+                        nome: t.nome,
+                        responsavel: t.responsavel,
+                        tipo: t.tipo,
+                        dias: t.dias,
+                        concluida: false
+                    });
+                    playSound('success');
+                }
+            });
+        });
+    </script>
+    <script>
+        const themeToggle = document.getElementById('theme-toggle');
+        function updateThemeToggle() {
+            const isDark = document.documentElement.dataset.theme === 'dark';
+            themeToggle.innerHTML = `<i class="fas fa-${isDark ? 'sun' : 'moon'}"></i>`;
+            themeToggle.setAttribute('aria-label', isDark ? 'Ativar tema claro' : 'Ativar tema escuro');
+            themeToggle.title = isDark ? 'Ativar tema claro' : 'Ativar tema escuro';
+            themeToggle.setAttribute('aria-pressed', String(isDark));
+        }
+        updateThemeToggle();
+        themeToggle.addEventListener('click', () => {
+            const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+            document.documentElement.dataset.theme = theme;
+            localStorage.setItem('casa-theme', theme);
+            updateThemeToggle();
+        });
+    </script>
+    <script>
+        (() => {
+            const duration = 260;
+            const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            let audioContext = null;
+            const soundPresets = {
+                click: { duration: 0.055, volume: 0.025, notes: [{ frequency: 560, delay: 0 }] },
+                confirm: { duration: 0.08, volume: 0.018, notes: [{ frequency: 660, delay: 0 }] },
+                transition: { duration: 0.2, volume: 0.025, notes: [{ frequency: 480, delay: 0 }] }
+            };
+            function playUiSound(type) {
+                const preset = soundPresets[type];
+                if (!preset || !AudioContextClass) return;
+                audioContext = audioContext || new AudioContextClass();
+                if (audioContext.state === 'suspended') {
+                    audioContext.resume().catch((error) => console.error('Não foi possível iniciar o áudio:', error));
+                }
+                const now = audioContext.currentTime;
+                preset.notes.forEach(({ frequency, delay }) => {
+                    const startAt = now + delay;
+                    const endAt = startAt + preset.duration;
+                    const oscillator = audioContext.createOscillator();
+                    const gain = audioContext.createGain();
+                    oscillator.type = 'sine';
+                    oscillator.frequency.setValueAtTime(frequency, startAt);
+                    oscillator.frequency.exponentialRampToValueAtTime(frequency * (type === 'transition' ? 0.42 : 0.94), endAt);
+                    gain.gain.setValueAtTime(0.0001, startAt);
+                    gain.gain.linearRampToValueAtTime(preset.volume, startAt + 0.012);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, endAt);
+                    oscillator.connect(gain);
+                    gain.connect(audioContext.destination);
+                    oscillator.start(startAt);
+                    oscillator.stop(endAt + 0.01);
+                });
+            }
+            window.casaPlaySound = playUiSound;
+            document.addEventListener('click', (event) => {
+                const target = event.target instanceof Element
+                    ? event.target.closest('button, a[href], [role="button"], [onclick], [tabindex="0"], input[type="checkbox"], input[type="radio"], input[type="range"], select, summary')
+                    : null;
+                if (target && !target.matches(':disabled') && target.getAttribute('aria-disabled') !== 'true') playUiSound('click');
+            });
+            document.addEventListener('change', (event) => {
+                const target = event.target;
+                const hasEditableValue = target instanceof HTMLInputElement && !/^(button|submit|reset|checkbox|radio|range)$/i.test(target.type);
+                if (hasEditableValue || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) playUiSound('confirm');
+            });
+            function navigateTo(url) {
+                if (document.body.classList.contains('page-leaving-right') || document.body.classList.contains('page-leaving-left')) return;
+                const destination = new URL(url, window.location.href);
+                playUiSound('transition');
+                if (reducedMotion.matches) {
+                    window.location.assign(destination.href);
+                    return;
+                }
+                const isIndexPage = window.location.pathname.toLowerCase().endsWith('/index.html');
+                const isIndexDestination = destination.pathname.toLowerCase().endsWith('/index.html');
+                const direction = isIndexPage && !isIndexDestination ? 'right' : isIndexDestination ? 'left' : 'right';
+                localStorage.setItem('casa-page-transition', `${direction}:${Date.now()}`);
+                document.documentElement.removeAttribute('data-page-enter');
+                document.body.classList.add(`page-leaving-${direction}`);
+                window.setTimeout(() => window.location.assign(destination.href), duration);
+            }
+            window.navigateTo = navigateTo;
+            window.navigateBack = (event) => {
+                event.preventDefault();
+                playUiSound('transition');
+                if (reducedMotion.matches) {
+                    window.history.back();
+                    return;
+                }
+                if (document.body.classList.contains('page-leaving-right') || document.body.classList.contains('page-leaving-left')) return;
+                localStorage.setItem('casa-page-transition', `left:${Date.now()}`);
+                document.documentElement.removeAttribute('data-page-enter');
+                document.body.classList.add('page-leaving-left');
+                window.setTimeout(() => window.history.back(), duration);
+            };
+            document.addEventListener('click', (event) => {
+                const clicked = event.target instanceof Element ? event.target : null;
+                const link = clicked ? clicked.closest('a[href]') : null;
+                if (!link || event.defaultPrevented || link.hasAttribute('download') || (link.target && link.target !== '_self') ||
+                    event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                const destination = new URL(link.href, window.location.href);
+                if (destination.protocol !== window.location.protocol ||
+                    (destination.protocol !== 'file:' && destination.origin !== window.location.origin) ||
+                    (destination.pathname === window.location.pathname && destination.search === window.location.search)) return;
+                event.preventDefault();
+                navigateTo(destination.href);
+            });
+        })();
+    </script>
+</body>
+</html>
